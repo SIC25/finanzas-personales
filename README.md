@@ -26,6 +26,37 @@ Metas de ahorro, deudas, recurrencias y exportación quedan para entregas poster
 - `develop` → PR a `main` para publicar en producción.
 - Los despliegues requieren que pasen lint, tipos, pruebas, compilación y verificaciones de seguridad. Preview y producción usarán credenciales y datos separados.
 
+## Instalación local
+
+Con Node.js 24 y npm, ejecuta desde la raíz:
+
+```bash
+npm ci
+npm run dev
+```
+
+Abre http://localhost:3000. Esta entrega no requiere variables locales.
+
+## Verificaciones
+
+```bash
+npm run lint
+npm run typecheck
+npm run build
+npm test
+npm audit --audit-level=high
+```
+
+La prueba HTTP inicia la compilación local del servidor y comprueba que la página responda en español. GitHub Actions también escanea secretos con Gitleaks.
+
+## Configurar Vercel
+
+El workflow verifica cada PR hacia `develop` o `main` y cada push a esas ramas. Solo un push aprobado puede activar el job de despliegue.
+
+1. Prepara el proyecto en Vercel sin habilitar despliegues paralelos desde la integración Git.
+2. En GitHub crea los entornos `preview` y `production`. En cada uno define las variables `VERCEL_ORG_ID` y `VERCEL_PROJECT_ID`, y el secreto `VERCEL_TOKEN`.
+3. Después de comprobar esa configuración, define la variable del repositorio `VERCEL_DEPLOY_ENABLED` con el valor `true`. El siguiente push aprobado a `develop` publica un Preview. El siguiente push aprobado a `main` publica en Production.
+
 ## Estado
 
-Repositorio inicial. Next.js, Supabase, GitHub Actions y Vercel están pendientes de configuración.
+Página inicial y pipeline base. La autenticación y las cuentas se implementarán en la siguiente entrega.
