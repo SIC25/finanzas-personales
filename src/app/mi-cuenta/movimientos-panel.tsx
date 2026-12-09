@@ -1,0 +1,434 @@
+"use client";
+
+import { ArrowDownLeft, ArrowUpRight, Plus, Search } from "lucide-react";
+import { useState, type FormEvent } from "react";
+
+import {
+  dinero,
+  hoyEnLima,
+  type Cuenta,
+  type Categoria,
+  type Movimiento,
+} from "./finanzas";
+
+import { guardarMovimiento } from "./finanzas-actions";
+
+const campo =
+  "min-h-11 w-full rounded-xl border border-emerald-900/25 bg-white px-3 text-base";
+
+const primario =
+  "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 font-semibold text-white hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-50";
+
+function fechaVisible(fecha: string, hoy: string) {
+  return fecha === hoy ? "Hoy" : fecha.split("-").reverse().join("/");
+}
+
+export function MovimientosPanel({
+  cuentas,
+  categorias,
+  movimientos,
+  hoy,
+}: {
+  cuentas: Cuenta[];
+  categorias: Categoria[];
+  movimientos: Movimiento[];
+  hoy: string;
+}) {
+  const nombreCategoria = (id: number) =>
+    categorias.find(c => c.id === id)?.name ?? "";
+
+  const [ocupado, setOcupado] = useState(false);
+  const [cuentaId, setCuentaId] = useState("");
+  const [periodo, setPeriodo] = useState("");
+  const [tipo, setTipo] = useState("");
+  const [busqueda, setBusqueda] = useState("");
+  const [fechaInicial, setFechaInicial] = useState("");
+  const [tipoRegistro, setTipoRegistro] =
+    useState<Movimiento["movement_type"] | "">("");
+  const [mensaje, setMensaje] = useState("");
+
+  const opciones = new Map(
+    cuentas
+      .filter(c =>
+        !c.archived_at ||
+        movimientos.some(m => m.account_id === c.id)
+      )
+      .map(c => [
+        c.id,
+        c.name + (c.archived_at ? " (archivada)" : ""),
+      ])
+  );
+
+  const seleccionada = opciones.has(cuentaId)
+    ? cuentaId
+    : opciones.keys().next().value ?? "";
+
+  const cuentaActiva = cuentas.find(
+    c => c.id === seleccionada && !c.archived_at
+  );
+
+  const moneda =
+    cuentas.find(c => c.id === seleccionada)?.currency ?? "PEN";
+
+  const texto = busqueda.trim().toLocaleLowerCase("es-PE");
+
+  const porFecha = new Map<string, Movimiento[]>();
+
+  const filtrados = movimientos.filter(
+    movimiento =>
+      movimiento.account_id === seleccionada &&
+      (!tipo || movimiento.movement_type === tipo) &&
+      (
+        !periodo ||
+        (
+          periodo === "hoy"
+            ? movimiento.occurred_on === hoy
+            : movimiento.occurred_on.startsWith(hoy.slice(0, 7))
+        )
+      ) &&
+      `${movimiento.description ?? ""} ${nombreCategoria(movimiento.category_id)}`
+        .toLocaleLowerCase("es-PE")
+        .includes(texto)
+  );
+
+  for (const movimiento of filtrados) {
+    const grupo = porFecha.get(movimiento.occurred_on) ?? [];
+
+    grupo.push(movimiento);
+    porFecha.set(movimiento.occurred_on, grupo);
+  }
+
+  async function registrarMovimiento(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!cuentaActiva || ocupado) return;
+
+    const datos = new FormData(event.currentTarget);
+
+    setOcupado(true);
+
+    try {
+      const error = await guardarMovimiento(cuentaActiva.id, datos);
+
+      setMensaje(error || "Movimiento registrado.");
+
+      if (!error) {
+        setPeriodo("");
+        setTipo("");
+        setBusqueda("");
+        setFechaInicial("");
+      }
+    } catch {
+      setMensaje("No se pudo guardar el movimiento.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <section className="space-y-4" aria-labelledby="titulo-movimientos">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1
+          id="titulo-movimientos"
+          className="text-3xl font-bold tracking-tight"
+        >
+          Movimientos
+        </h1>
+
+        {!fechaInicial && (
+          <button
+            type="button"
+            disabled={!cuentaActiva}
+            className={primario}
+            onClick={() => {
+              setTipoRegistro("");
+              setFechaInicial(hoyEnLima());
+              setMensaje("");
+            }}
+          >
+            <Plus aria-hidden="true" className="size-5" />
+            Registrar movimiento
+          </button>
+        )}
+      </header>
+
+      {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
+
+      {fechaInicial && cuentaActiva ? (
+        <form
+          method="post"
+          onSubmit={registrarMovimiento}
+          className="grid gap-4 rounded-2xl border border-emerald-900/15 bg-white p-5 sm:grid-cols-2"
+        >
+          <p className="text-sm sm:col-span-2">
+            Cuenta: <strong>{cuentaActiva.name}</strong>
+          </p>
+
+          <label className="grid gap-1.5 text-sm font-medium">
+            Tipo
+
+            <select
+              name="tipo"
+              value={tipoRegistro}
+              onChange={e => {
+                const valor = e.target.value;
+
+                setTipoRegistro(
+                  valor === "income" || valor === "expense" ? valor : ""
+                );
+              }}
+              className={campo}
+              required
+            >
+              <option value="" disabled>Selecciona un tipo</option>
+              <option value="income">Ingreso</option>
+              <option value="expense">Gasto</option>
+            </select>
+          </label>
+
+          <label className="grid gap-1.5 text-sm font-medium">
+            Importe ({moneda})
+
+            <input
+              name="importe"
+              inputMode="decimal"
+              pattern="[0-9]{1,9}([.,][0-9]{1,2})?"
+              title="Usa un importe con hasta dos decimales."
+              required
+              className={campo}
+            />
+          </label>
+
+          <label className="grid gap-1.5 text-sm font-medium">
+            Categoría
+
+            <select
+              key={tipoRegistro}
+              name="categoria"
+              disabled={!tipoRegistro}
+              defaultValue=""
+              required
+              className={campo}
+            >
+              <option value="" disabled>
+                {tipoRegistro
+                  ? "Selecciona una categoría"
+                  : "Elige primero el tipo"}
+              </option>
+
+              {tipoRegistro &&
+                categorias
+                  .filter(c => c.movement_type === tipoRegistro)
+                  .map(c => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+            </select>
+          </label>
+
+          <label className="grid gap-1.5 text-sm font-medium">
+            Fecha
+
+            <input
+              name="fecha"
+              type="date"
+              defaultValue={fechaInicial}
+              max={fechaInicial}
+              required
+              className={campo}
+            />
+          </label>
+
+          <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">
+            Descripción (opcional)
+
+            <input
+              name="descripcion"
+              maxLength={160}
+              className={campo}
+            />
+          </label>
+
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
+            <button type="submit" disabled={ocupado} className={primario}>
+              Guardar movimiento
+            </button>
+
+            <button
+              type="button"
+              className="min-h-11 cursor-pointer rounded-xl border border-emerald-900/25 px-4"
+              onClick={() => {
+                setFechaInicial("");
+                setMensaje("");
+              }}
+            >
+              Cancelar
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)]">
+            <select
+              aria-label="Cuenta"
+              value={seleccionada}
+              onChange={e => setCuentaId(e.target.value)}
+              className={campo}
+            >
+              {opciones.size === 0 && (
+                <option value="">Seleccionar cuenta</option>
+              )}
+
+              {[...opciones].map(([id, nombre]) => (
+                <option key={id} value={id}>{nombre}</option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Periodo"
+              value={periodo}
+              onChange={e => setPeriodo(e.target.value)}
+              className={campo}
+            >
+              <option value="">Todo el periodo</option>
+              <option value="hoy">Hoy</option>
+              <option value="mes">Este mes</option>
+            </select>
+
+            <select
+              aria-label="Tipo de movimiento"
+              value={tipo}
+              onChange={e => setTipo(e.target.value)}
+              className={campo}
+            >
+              <option value="">Todos los tipos</option>
+              <option value="income">Ingresos</option>
+              <option value="expense">Gastos</option>
+            </select>
+
+            <label className="relative">
+              <span className="sr-only">Buscar movimiento</span>
+
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-3.5 size-4 text-emerald-800"
+              />
+
+              <input
+                type="search"
+                placeholder="Buscar movimiento"
+                value={busqueda}
+                onChange={e => setBusqueda(e.target.value)}
+                className={`${campo} pl-9`}
+              />
+            </label>
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-emerald-900/15 bg-white">
+            <table className="w-full table-fixed text-left">
+              <caption className="sr-only">Historial por fecha</caption>
+
+              <thead className="bg-emerald-50 text-sm">
+                <tr>
+                  <th scope="col" className="w-2/3 px-4 py-3 lg:w-2/5">
+                    Descripción
+                  </th>
+
+                  <th scope="col" className="hidden px-4 py-3 lg:table-cell">
+                    Categoría
+                  </th>
+
+                  <th scope="col" className="hidden px-4 py-3 lg:table-cell">
+                    Tipo
+                  </th>
+
+                  <th scope="col" className="px-4 py-3 text-right">
+                    Importe
+                  </th>
+                </tr>
+              </thead>
+
+              {porFecha.size === 0 && (
+                <tbody>
+                  <tr>
+                    <td colSpan={4} className="px-4 py-8 text-sm text-slate-600">
+                      {opciones.size === 0
+                        ? "Crea una cuenta para registrar movimientos."
+                        : movimientos.some(m => m.account_id === seleccionada)
+                          ? "No hay movimientos que coincidan con los filtros."
+                          : "Aún no hay movimientos."}
+                    </td>
+                  </tr>
+                </tbody>
+              )}
+
+              {[...porFecha].map(([fecha, grupo]) => (
+                <tbody key={fecha} className="divide-y divide-emerald-900/10">
+                  <tr>
+                    <th
+                      colSpan={4}
+                      scope="rowgroup"
+                      className="bg-[#eef8f3] px-4 py-2 text-sm"
+                    >
+                      <time dateTime={fecha}>
+                        {fechaVisible(fecha, hoy)}
+                      </time>
+                    </th>
+                  </tr>
+
+                  {grupo.map(movimiento => {
+                    const ingreso = movimiento.movement_type === "income";
+                    const Icono = ingreso ? ArrowDownLeft : ArrowUpRight;
+                    const etiqueta = ingreso ? "Ingreso" : "Gasto";
+
+                    return (
+                      <tr key={movimiento.id}>
+                        <td className="p-3 sm:px-4">
+                          <div className="flex items-center gap-2">
+                            <Icono
+                              aria-hidden="true"
+                              className={`size-4 shrink-0 ${
+                                ingreso ? "text-emerald-700" : "text-red-700"
+                              }`}
+                            />
+
+                            <div className="min-w-0">
+                              <p className="break-words text-sm font-medium">
+                                {movimiento.description ||
+                                  nombreCategoria(movimiento.category_id)}
+                              </p>
+
+                              <p className="break-words text-xs text-slate-600 lg:hidden">
+                                {nombreCategoria(movimiento.category_id)} · {etiqueta}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="hidden break-words px-4 py-3 text-sm lg:table-cell">
+                          {nombreCategoria(movimiento.category_id)}
+                        </td>
+
+                        <td className="hidden px-4 py-3 text-sm lg:table-cell">
+                          {etiqueta}
+                        </td>
+
+                        <td
+                          className={`p-3 text-right text-sm font-semibold tabular-nums sm:px-4 ${
+                            ingreso ? "text-emerald-800" : "text-red-800"
+                          }`}
+                        >
+                          {ingreso ? "+" : "−"}
+                          {dinero(movimiento.amount_cents, moneda)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              ))}
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

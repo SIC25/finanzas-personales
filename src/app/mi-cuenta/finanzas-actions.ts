@@ -1,0 +1,123 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createSupabaseClient } from "../../lib/supabase/server";
+import { centimos, fechaValida, hoyEnLima, monedas, tipos } from "./finanzas";
+
+async function cliente() {
+  const supabase = await createSupabaseClient();
+  const { data, error } = await supabase.auth.getClaims();
+
+  return !error && data?.claims?.sub ? supabase : null;
+}
+
+function texto(form: FormData, campo: string) {
+  const valor = form.get(campo);
+  return typeof valor === "string" ? valor.trim() : "";
+}
+
+function actualizar() {
+  revalidatePath("/mi-cuenta", "layout");
+  return "";
+}
+
+export async function guardarCuenta(form: FormData) {
+  const supabase = await cliente();
+
+  if (!supabase) return "Inicia sesión nuevamente.";
+
+  const name = texto(form, "nombre");
+  const purpose = texto(form, "proposito");
+  const account_type = texto(form, "tipo");
+  const custom_type = account_type === "other"
+    ? texto(form, "tipoPersonalizado")
+    : null;
+
+  const currency = texto(form, "moneda");
+  const opening_balance_cents = centimos(texto(form, "saldo"));
+  const opened_on = texto(form, "fecha");
+
+  if (
+    !name ||
+    name.length > 80 ||
+    purpose.length > 120 ||
+    !Object.hasOwn(tipos, account_type) ||
+    (account_type === "other" && (!custom_type || custom_type.length > 60)) ||
+    !monedas.some(m => m === currency) ||
+    opening_balance_cents === null ||
+    !fechaValida(opened_on)
+  ) {
+    return "Revisa los datos de la cuenta.";
+  }
+
+  const { error } = await supabase.from("accounts").insert({
+    name,
+    purpose: purpose || null,
+    account_type,
+    custom_type,
+    currency,
+    opening_balance_cents,
+    opened_on,
+  });
+
+  return error ? "No se pudo guardar la cuenta." : actualizar();
+}
+
+export async function archivarCuenta(id: string) {
+  const supabase = await cliente();
+
+  if (!supabase) return "Inicia sesión nuevamente.";
+
+  const { data, error } = await supabase
+    .from("accounts")
+    .update({ archived_at: new Date().toISOString() })
+    .eq("id", id)
+    .is("archived_at", null)
+    .select("id")
+    .maybeSingle();
+
+  return error || !data
+    ? "No se pudo eliminar la cuenta."
+    : actualizar();
+}
+
+export async function guardarMovimiento(
+  cuentaId: string,
+  form: FormData
+) {
+  const supabase = await cliente();
+
+  if (!supabase) return "Inicia sesión nuevamente.";
+
+  const movement_type = texto(form, "tipo");
+  const amount_cents = centimos(texto(form, "importe"));
+  const occurred_on = texto(form, "fecha");
+  const description = texto(form, "descripcion");
+  const category_id = Number(texto(form, "categoria"));
+
+  if (
+    !["income", "expense"].includes(movement_type) ||
+    amount_cents === null ||
+    amount_cents <= 0 ||
+    !fechaValida(occurred_on) ||
+    occurred_on > hoyEnLima() ||
+    !Number.isSafeInteger(category_id) ||
+    category_id <= 0 ||
+    description.length > 160
+  ) {
+    return "Revisa los datos del movimiento.";
+  }
+
+  const { error } = await supabase.from("movements").insert({
+    account_id: cuentaId,
+    category_id,
+    movement_type,
+    amount_cents,
+    occurred_on,
+    description: description || null,
+  });
+
+  return error
+    ? "No se pudo guardar el movimiento."
+    : actualizar();
+}
