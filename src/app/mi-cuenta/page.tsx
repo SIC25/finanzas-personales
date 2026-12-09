@@ -1,58 +1,44 @@
-import type { Metadata } from "next";
-import { redirect } from "next/navigation";
-import { connection } from "next/server";
-import { Suspense } from "react";
-import { createSupabaseClient } from "../../lib/supabase/server";
-import { cerrarSesion } from "../acceso/actions";
+import Link from "next/link";
 
-export const metadata: Metadata = {
-  title: "Mi cuenta | Finanzas Personales",
-};
+const indicadores = ["Saldo actual", "Ingresos", "Gastos", "Balance del periodo"];
 
-async function SesionPrivada() {
-  await connection();
-
-  const supabase = await createSupabaseClient(false);
-  const { data, error } = await supabase.auth.getClaims();
-
-  if (error || !data?.claims?.sub) {
-    redirect("/acceso");
-  }
-
+export default function ResumenPage() {
   return (
-    <div className="mt-5">
-      <p className="font-medium text-emerald-900">Sesión activa</p>
+    <div className="space-y-6">
+      <header>
+        <h1 className="text-3xl font-bold tracking-tight">Resumen</h1>
 
-      {data.claims.email && (
-        <p className="mt-1 break-all text-slate-700">
-          {data.claims.email}
-        </p>
-      )}
-
-      <form action={cerrarSesion} className="mt-6">
-        <button
-          type="submit"
-          className="min-h-12 rounded-xl bg-[#00633d] px-5 font-semibold text-white hover:bg-[#004e30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+        <Link
+          href="/mi-cuenta/cuentas"
+          className="mt-3 inline-flex min-h-11 items-center rounded-xl border border-emerald-900/20 bg-white px-4 font-medium text-emerald-900 hover:bg-emerald-50"
         >
-          Cerrar sesión
-        </button>
-      </form>
-    </div>
-  );
-}
+          Ir a cuentas
+        </Link>
+      </header>
 
-export default function MiCuentaPage() {
-  return (
-    <main className="min-h-dvh bg-[#eef8f3] px-6 py-10 text-[#112820]">
-      <section className="mx-auto max-w-xl rounded-2xl border border-emerald-900/10 bg-white p-6 sm:p-8">
-        <h1 className="text-3xl font-bold tracking-tight">Mi cuenta</h1>
-
-        <Suspense
-          fallback={<p role="status" className="mt-4">Verificando sesión…</p>}
-        >
-          <SesionPrivada />
-        </Suspense>
+      <section
+        aria-label="Indicadores financieros"
+        className="grid grid-cols-2 gap-3 xl:grid-cols-4"
+      >
+        {indicadores.map((indicador, index) => (
+          <div
+            key={indicador}
+            className={`min-h-24 rounded-2xl border border-emerald-900/10 p-4 ${
+              index === 0 ? "bg-[#063d2e] text-white" : "bg-white"
+            }`}
+          >
+            <h2 className="text-sm font-semibold">{indicador}</h2>
+            <span aria-hidden="true" className="mt-2 block text-2xl">—</span>
+          </div>
+        ))}
       </section>
-    </main>
+
+      <section className="min-h-48 rounded-2xl border border-emerald-900/10 bg-white p-5 sm:p-6">
+        <h2 className="text-lg font-semibold">Gastos por categoría</h2>
+        <p className="mt-4 text-sm text-slate-600">
+          Aquí verás los gastos de la cuenta seleccionada.
+        </p>
+      </section>
+    </div>
   );
 }
