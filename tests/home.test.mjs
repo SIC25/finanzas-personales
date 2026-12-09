@@ -43,16 +43,13 @@ before(async () => {
       throw new Error(`Next.js terminó con código ${server.exitCode}.`);
     }
 
-    const response = await request("/", {
+    const response = await request("/acceso", {
       signal: AbortSignal.timeout(500),
     }).catch(() => undefined);
 
-    if (response?.ok) {
-      await response.body?.cancel();
-      return;
-    }
-
     await response?.body?.cancel();
+    if (response?.ok) return;
+
     await delay(200);
   }
 
@@ -63,21 +60,22 @@ after(() => {
   server?.kill();
 });
 
-test("la página de inicio compilada responde en español", async () => {
-  const response = await request("/");
+test("la raíz redirige al acceso", async () => {
+  const response = await request("/", { redirect: "manual" });
+
+  assert.equal(response.status, 307);
+  assert.equal(response.headers.get("location"), "/acceso");
+  await response.body?.cancel();
+});
+
+test("el acceso responde en español y ofrece inicio de sesión con Google", async () => {
+  const response = await request("/acceso");
 
   assert.equal(response.status, 200);
   const html = await response.text();
 
   assert.match(html, /<html lang="es-PE"/);
-  assert.match(html, /<h1[^>]*>Finanzas personales<\/h1>/);
-});
-
-test("la página de acceso ofrece inicio de sesión con Google", async () => {
-  const response = await request("/acceso");
-
-  assert.equal(response.status, 200);
-  assert.match(await response.text(), /Continuar con Google/);
+  assert.match(html, /Continuar con Google/);
 });
 
 test("Mi cuenta envía al login cuando no hay sesión", async () => {
