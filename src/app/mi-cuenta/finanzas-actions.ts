@@ -2,7 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { createSupabaseClient } from "../../lib/supabase/server";
-import { centimos, fechaValida, hoyEnLima, monedas, tipos } from "./finanzas";
+
+import {
+  centimos,
+  fechaValida,
+  hoyEnLima,
+  monedas,
+  tipos,
+} from "./finanzas";
 
 async function cliente() {
   const supabase = await createSupabaseClient();
@@ -21,6 +28,8 @@ function actualizar() {
   return "";
 }
 
+// REGISTRAR CUENTA
+
 export async function guardarCuenta(form: FormData) {
   const supabase = await cliente();
 
@@ -29,9 +38,11 @@ export async function guardarCuenta(form: FormData) {
   const name = texto(form, "nombre");
   const purpose = texto(form, "proposito");
   const account_type = texto(form, "tipo");
-  const custom_type = account_type === "other"
-    ? texto(form, "tipoPersonalizado")
-    : null;
+
+  const custom_type =
+    account_type === "other"
+      ? texto(form, "tipoPersonalizado")
+      : null;
 
   const currency = texto(form, "moneda");
   const opening_balance_cents = centimos(texto(form, "saldo"));
@@ -42,7 +53,8 @@ export async function guardarCuenta(form: FormData) {
     name.length > 80 ||
     purpose.length > 120 ||
     !Object.hasOwn(tipos, account_type) ||
-    (account_type === "other" && (!custom_type || custom_type.length > 60)) ||
+    (account_type === "other" &&
+      (!custom_type || custom_type.length > 60)) ||
     !monedas.some(m => m === currency) ||
     opening_balance_cents === null ||
     !fechaValida(opened_on)
@@ -63,16 +75,17 @@ export async function guardarCuenta(form: FormData) {
   return error ? "No se pudo guardar la cuenta." : actualizar();
 }
 
-export async function archivarCuenta(id: string) {
+// ELIMINAR CUENTA DEFINITIVAMENTE
+
+export async function eliminarCuenta(id: string) {
   const supabase = await cliente();
 
   if (!supabase) return "Inicia sesión nuevamente.";
 
   const { data, error } = await supabase
     .from("accounts")
-    .update({ archived_at: new Date().toISOString() })
+    .delete()
     .eq("id", id)
-    .is("archived_at", null)
     .select("id")
     .maybeSingle();
 
@@ -80,6 +93,8 @@ export async function archivarCuenta(id: string) {
     ? "No se pudo eliminar la cuenta."
     : actualizar();
 }
+
+// REGISTRAR MOVIMIENTO
 
 export async function guardarMovimiento(
   cuentaId: string,
@@ -119,5 +134,24 @@ export async function guardarMovimiento(
 
   return error
     ? "No se pudo guardar el movimiento."
+    : actualizar();
+}
+
+// ELIMINAR MOVIMIENTO DEFINITIVAMENTE
+
+export async function eliminarMovimiento(id: string) {
+  const supabase = await cliente();
+
+  if (!supabase) return "Inicia sesión nuevamente.";
+
+  const { data, error } = await supabase
+    .from("movements")
+    .delete()
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
+
+  return error || !data
+    ? "No se pudo eliminar el movimiento."
     : actualizar();
 }

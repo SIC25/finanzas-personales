@@ -2,6 +2,7 @@
 
 import { Plus, Search, Trash2, Wallet } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
+
 import {
   dinero,
   hoyEnLima,
@@ -11,7 +12,10 @@ import {
   type Cuenta,
 } from "./finanzas";
 
-import { guardarCuenta, archivarCuenta } from "./finanzas-actions";
+import {
+  guardarCuenta,
+  eliminarCuenta as eliminarCuentaBD,
+} from "./finanzas-actions";
 
 const campo =
   "mt-1.5 min-h-11 w-full rounded-xl border border-emerald-900/25 bg-white px-3 text-base";
@@ -29,9 +33,11 @@ function ListadoCuentas({
   avisar: (mensaje: string) => void;
 }) {
   const [ocupado, setOcupado] = useState(false);
+  const [errorEliminacion, setErrorEliminacion] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [filtroTipo, setFiltroTipo] = useState("");
-  const [cuentaAEliminar, setCuentaAEliminar] = useState<Cuenta | null>(null);
+  const [cuentaAEliminar, setCuentaAEliminar] =
+    useState<Cuenta | null>(null);
 
   const dialogo = useRef<HTMLDialogElement>(null);
 
@@ -52,6 +58,7 @@ function ListadoCuentas({
 
   function abrirConfirmacion(cuenta: Cuenta) {
     setCuentaAEliminar(cuenta);
+    setErrorEliminacion("");
     dialogo.current?.showModal();
   }
 
@@ -61,13 +68,16 @@ function ListadoCuentas({
     setOcupado(true);
 
     try {
-      const error = await archivarCuenta(cuentaAEliminar.id);
+      const error = await eliminarCuentaBD(cuentaAEliminar.id);
 
-      avisar(error || "Cuenta eliminada.");
-
-      if (!error) dialogo.current?.close();
+      if (error) {
+        setErrorEliminacion(error);
+      } else {
+        dialogo.current?.close();
+        avisar("Cuenta eliminada.");
+      }
     } catch {
-      avisar("No se pudo eliminar la cuenta.");
+      setErrorEliminacion("No se pudo eliminar la cuenta.");
     } finally {
       setOcupado(false);
     }
@@ -84,6 +94,7 @@ function ListadoCuentas({
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,14rem)]">
+
         <label className="relative">
           <span className="sr-only">Buscar cuentas</span>
 
@@ -112,12 +123,11 @@ function ListadoCuentas({
             <option value="">Todos los tipos</option>
 
             {opciones.map(([id, nombre]) => (
-              <option key={id} value={id}>
-                {nombre}
-              </option>
+              <option key={id} value={id}>{nombre}</option>
             ))}
           </select>
         </label>
+
       </div>
 
       {visibles.length === 0 ? (
@@ -129,13 +139,17 @@ function ListadoCuentas({
         </p>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+
           {visibles.map(cuenta => (
             <li
               key={cuenta.id}
               className="min-w-0 rounded-2xl border border-emerald-900/15 bg-white p-5"
             >
+
               <div className="mb-3 flex items-start justify-between gap-2">
+
                 <div className="flex min-w-0 items-center gap-3">
+
                   <Wallet
                     aria-hidden="true"
                     className="size-6 shrink-0 text-emerald-800"
@@ -144,17 +158,19 @@ function ListadoCuentas({
                   <h3 className="min-w-0 break-words font-semibold">
                     {cuenta.name}
                   </h3>
+
                 </div>
 
                 <button
                   type="button"
                   aria-label={`Eliminar ${cuenta.name}`}
                   onClick={() => abrirConfirmacion(cuenta)}
-                  className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-sm font-medium text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                  className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-sm font-medium text-red-700 hover:bg-red-50"
                 >
                   <Trash2 aria-hidden="true" className="size-4" />
                   Eliminar
                 </button>
+
               </div>
 
               <p className="break-words text-sm text-slate-600">
@@ -174,7 +190,10 @@ function ListadoCuentas({
               </p>
 
               <p className="text-xl font-bold tabular-nums">
-                {dinero(cuenta.opening_balance_cents, cuenta.currency)}
+                {dinero(
+                  cuenta.opening_balance_cents,
+                  cuenta.currency
+                )}
               </p>
 
               <p className="mt-3 text-sm text-slate-600">
@@ -183,18 +202,24 @@ function ListadoCuentas({
                   {cuenta.opened_on.split("-").reverse().join("/")}
                 </time>
               </p>
+
             </li>
           ))}
+
         </ul>
       )}
 
       <dialog
         ref={dialogo}
+        onCancel={e => {
+          if (ocupado) e.preventDefault();
+        }}
         onClose={() => setCuentaAEliminar(null)}
         aria-labelledby="titulo-eliminar-cuenta"
         aria-describedby="detalle-eliminar-cuenta"
         className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-dvh w-full max-w-none overflow-y-auto rounded-t-3xl border border-emerald-900/10 bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-[#112820] shadow-2xl backdrop:bg-emerald-950/55 sm:inset-0 sm:m-auto sm:max-w-md sm:rounded-3xl sm:p-6"
       >
+
         <div className="mb-4 grid size-11 place-items-center rounded-xl bg-red-50 text-red-700">
           <Trash2 aria-hidden="true" className="size-5" />
         </div>
@@ -207,15 +232,24 @@ function ListadoCuentas({
           id="detalle-eliminar-cuenta"
           className="mt-2 break-words text-sm text-slate-600"
         >
-          Se eliminará <strong>{cuentaAEliminar?.name}</strong> de la lista
-          de cuentas activas. Su historial se conservará.
+          Se eliminará <strong>{cuentaAEliminar?.name}</strong> y
+          todos sus movimientos definitivamente.
+          Esta acción no se puede deshacer.
         </p>
 
+        {errorEliminacion && (
+          <p role="alert" className="mt-3 text-sm text-red-700">
+            {errorEliminacion}
+          </p>
+        )}
+
         <div className="mt-6 grid grid-cols-2 gap-3">
+
           <button
             type="button"
+            disabled={ocupado}
             onClick={() => dialogo.current?.close()}
-            className="min-h-11 cursor-pointer rounded-xl border border-emerald-900/25 px-3 font-semibold hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+            className="min-h-11 cursor-pointer rounded-xl border border-emerald-900/25 px-3 font-semibold hover:bg-emerald-50"
           >
             Cancelar
           </button>
@@ -224,11 +258,13 @@ function ListadoCuentas({
             type="button"
             onClick={eliminarCuenta}
             disabled={ocupado}
-            className="min-h-11 cursor-pointer rounded-xl bg-red-700 px-3 font-semibold text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+            className="min-h-11 cursor-pointer rounded-xl bg-red-700 px-3 font-semibold text-white hover:bg-red-800 disabled:opacity-50"
           >
-            Eliminar cuenta
+            {ocupado ? "Eliminando…" : "Eliminar cuenta"}
           </button>
+
         </div>
+
       </dialog>
     </>
   );
@@ -243,7 +279,8 @@ export function CuentasPanel({ cuentas }: { cuentas: Cuenta[] }) {
   const [mensaje, setMensaje] = useState("");
   const [ocupado, setOcupado] = useState(false);
 
-  const importeInvalido = importe !== "" && centimos(importe) === null;
+  const importeInvalido =
+    importe !== "" && centimos(importe) === null;
 
   function abrirFormulario() {
     setTipoSeleccionado("");
@@ -260,7 +297,6 @@ export function CuentasPanel({ cuentas }: { cuentas: Cuenta[] }) {
     if (ocupado) return;
 
     const datos = new FormData(event.currentTarget);
-
     setOcupado(true);
 
     try {
@@ -277,8 +313,10 @@ export function CuentasPanel({ cuentas }: { cuentas: Cuenta[] }) {
   }
 
   return (
-    <section aria-labelledby="titulo-cuentas" className="space-y-4">
+    <section className="space-y-4" aria-labelledby="titulo-cuentas">
+
       <header className="flex flex-wrap items-center justify-between gap-3">
+
         <h1
           id="titulo-cuentas"
           className="text-3xl font-bold tracking-tight"
@@ -296,6 +334,7 @@ export function CuentasPanel({ cuentas }: { cuentas: Cuenta[] }) {
             Nueva cuenta
           </button>
         )}
+
       </header>
 
       {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
@@ -306,6 +345,7 @@ export function CuentasPanel({ cuentas }: { cuentas: Cuenta[] }) {
           onSubmit={enviar}
           className="grid gap-4 rounded-xl border border-emerald-900/15 bg-[#f4faf6] p-4 sm:grid-cols-2"
         >
+
           <label className="text-sm font-medium">
             Nombre de la cuenta
             <input name="nombre" maxLength={80} required className={campo} />
@@ -313,8 +353,9 @@ export function CuentasPanel({ cuentas }: { cuentas: Cuenta[] }) {
 
           <label className="text-sm font-medium">
             Propósito{" "}
-            <span className="font-normal text-slate-600">(opcional)</span>
-
+            <span className="font-normal text-slate-600">
+              (opcional)
+            </span>
             <input name="proposito" maxLength={120} className={campo} />
           </label>
 
@@ -365,8 +406,8 @@ export function CuentasPanel({ cuentas }: { cuentas: Cuenta[] }) {
           </label>
 
           <label className="text-sm font-medium">
-            {tipoSeleccionado === "credit_card" ? "Deuda" : "Saldo"}{" "}
-            de apertura ({moneda})
+            {tipoSeleccionado === "credit_card" ? "Deuda" : "Saldo"}
+            {" "}de apertura ({moneda})
 
             <input
               name="saldo"
@@ -385,8 +426,7 @@ export function CuentasPanel({ cuentas }: { cuentas: Cuenta[] }) {
                 id="error-importe"
                 className="mt-1 block font-normal text-red-700"
               >
-                Ingresa hasta nueve dígitos enteros y dos decimales,
-                con coma o punto.
+                Ingresa hasta nueve dígitos enteros y dos decimales.
               </span>
             )}
           </label>
@@ -404,6 +444,7 @@ export function CuentasPanel({ cuentas }: { cuentas: Cuenta[] }) {
           </label>
 
           <div className="flex flex-wrap gap-2 sm:col-span-2">
+
             <button
               type="submit"
               disabled={ocupado || importeInvalido}
@@ -414,19 +455,22 @@ export function CuentasPanel({ cuentas }: { cuentas: Cuenta[] }) {
 
             <button
               type="button"
-              className="min-h-11 cursor-pointer rounded-xl border border-emerald-900/25 px-4 font-medium"
               onClick={() => {
                 setFormularioAbierto(false);
                 setMensaje("");
               }}
+              className="min-h-11 cursor-pointer rounded-xl border border-emerald-900/25 px-4 font-medium"
             >
               Cancelar
             </button>
+
           </div>
+
         </form>
       ) : (
         <ListadoCuentas cuentas={cuentas} avisar={setMensaje} />
       )}
+
     </section>
   );
 }

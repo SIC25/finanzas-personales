@@ -1,7 +1,14 @@
 "use client";
 
-import { ArrowDownLeft, ArrowUpRight, Plus, Search } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
+
+import { useRef, useState, type FormEvent } from "react";
 
 import {
   dinero,
@@ -11,7 +18,10 @@ import {
   type Movimiento,
 } from "./finanzas";
 
-import { guardarMovimiento } from "./finanzas-actions";
+import {
+  guardarMovimiento,
+  eliminarMovimiento,
+} from "./finanzas-actions";
 
 const campo =
   "min-h-11 w-full rounded-xl border border-emerald-900/25 bg-white px-3 text-base";
@@ -20,7 +30,9 @@ const primario =
   "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 font-semibold text-white hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-50";
 
 function fechaVisible(fecha: string, hoy: string) {
-  return fecha === hoy ? "Hoy" : fecha.split("-").reverse().join("/");
+  return fecha === hoy
+    ? "Hoy"
+    : fecha.split("-").reverse().join("/");
 }
 
 export function MovimientosPanel({
@@ -43,20 +55,25 @@ export function MovimientosPanel({
   const [tipo, setTipo] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [fechaInicial, setFechaInicial] = useState("");
+
   const [tipoRegistro, setTipoRegistro] =
     useState<Movimiento["movement_type"] | "">("");
+
   const [mensaje, setMensaje] = useState("");
+
+  const [aEliminar, setAEliminar] =
+    useState<Movimiento | null>(null);
+
+  const [errorEliminacion, setErrorEliminacion] = useState("");
+
+  const dialogo = useRef<HTMLDialogElement>(null);
+
+  // Únicamente cuentas activas
 
   const opciones = new Map(
     cuentas
-      .filter(c =>
-        !c.archived_at ||
-        movimientos.some(m => m.account_id === c.id)
-      )
-      .map(c => [
-        c.id,
-        c.name + (c.archived_at ? " (archivada)" : ""),
-      ])
+      .filter(c => !c.archived_at)
+      .map(c => [c.id, c.name])
   );
 
   const seleccionada = opciones.has(cuentaId)
@@ -98,7 +115,42 @@ export function MovimientosPanel({
     porFecha.set(movimiento.occurred_on, grupo);
   }
 
-  async function registrarMovimiento(event: FormEvent<HTMLFormElement>) {
+  // Confirmar eliminación
+
+  function confirmarEliminacion(movimiento: Movimiento) {
+    setAEliminar(movimiento);
+    setErrorEliminacion("");
+    dialogo.current?.showModal();
+  }
+
+  // Eliminar movimiento
+
+  async function borrarMovimiento() {
+    if (!aEliminar || ocupado) return;
+
+    setOcupado(true);
+
+    try {
+      const error = await eliminarMovimiento(aEliminar.id);
+
+      if (error) {
+        setErrorEliminacion(error);
+      } else {
+        dialogo.current?.close();
+        setMensaje("Movimiento eliminado.");
+      }
+    } catch {
+      setErrorEliminacion("No se pudo eliminar el movimiento.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  // Registrar movimiento
+
+  async function registrarMovimiento(
+    event: FormEvent<HTMLFormElement>
+  ) {
     event.preventDefault();
 
     if (!cuentaActiva || ocupado) return;
@@ -108,7 +160,10 @@ export function MovimientosPanel({
     setOcupado(true);
 
     try {
-      const error = await guardarMovimiento(cuentaActiva.id, datos);
+      const error = await guardarMovimiento(
+        cuentaActiva.id,
+        datos
+      );
 
       setMensaje(error || "Movimiento registrado.");
 
@@ -127,7 +182,9 @@ export function MovimientosPanel({
 
   return (
     <section className="space-y-4" aria-labelledby="titulo-movimientos">
+
       <header className="flex flex-wrap items-center justify-between gap-3">
+
         <h1
           id="titulo-movimientos"
           className="text-3xl font-bold tracking-tight"
@@ -150,6 +207,7 @@ export function MovimientosPanel({
             Registrar movimiento
           </button>
         )}
+
       </header>
 
       {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
@@ -160,6 +218,7 @@ export function MovimientosPanel({
           onSubmit={registrarMovimiento}
           className="grid gap-4 rounded-2xl border border-emerald-900/15 bg-white p-5 sm:grid-cols-2"
         >
+
           <p className="text-sm sm:col-span-2">
             Cuenta: <strong>{cuentaActiva.name}</strong>
           </p>
@@ -174,7 +233,9 @@ export function MovimientosPanel({
                 const valor = e.target.value;
 
                 setTipoRegistro(
-                  valor === "income" || valor === "expense" ? valor : ""
+                  valor === "income" || valor === "expense"
+                    ? valor
+                    : ""
                 );
               }}
               className={campo}
@@ -220,7 +281,9 @@ export function MovimientosPanel({
                 categorias
                   .filter(c => c.movement_type === tipoRegistro)
                   .map(c => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
                   ))}
             </select>
           </label>
@@ -249,7 +312,12 @@ export function MovimientosPanel({
           </label>
 
           <div className="flex flex-wrap gap-2 sm:col-span-2">
-            <button type="submit" disabled={ocupado} className={primario}>
+
+            <button
+              type="submit"
+              disabled={ocupado}
+              className={primario}
+            >
               Guardar movimiento
             </button>
 
@@ -263,11 +331,14 @@ export function MovimientosPanel({
             >
               Cancelar
             </button>
+
           </div>
+
         </form>
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)]">
+
             <select
               aria-label="Cuenta"
               value={seleccionada}
@@ -321,15 +392,21 @@ export function MovimientosPanel({
                 className={`${campo} pl-9`}
               />
             </label>
+
           </div>
 
           <div className="overflow-hidden rounded-2xl border border-emerald-900/15 bg-white">
+
             <table className="w-full table-fixed text-left">
-              <caption className="sr-only">Historial por fecha</caption>
+
+              <caption className="sr-only">
+                Historial por fecha
+              </caption>
 
               <thead className="bg-emerald-50 text-sm">
                 <tr>
-                  <th scope="col" className="w-2/3 px-4 py-3 lg:w-2/5">
+
+                  <th scope="col" className="w-1/2 px-4 py-3 lg:w-2/5">
                     Descripción
                   </th>
 
@@ -341,31 +418,42 @@ export function MovimientosPanel({
                     Tipo
                   </th>
 
-                  <th scope="col" className="px-4 py-3 text-right">
+                  <th scope="col" className="px-3 py-3 text-right">
                     Importe
                   </th>
+
+                  <th scope="col" className="w-12">
+                    <span className="sr-only">Acciones</span>
+                  </th>
+
                 </tr>
               </thead>
 
               {porFecha.size === 0 && (
                 <tbody>
                   <tr>
-                    <td colSpan={4} className="px-4 py-8 text-sm text-slate-600">
+                    <td colSpan={5} className="px-4 py-8 text-sm text-slate-600">
+
                       {opciones.size === 0
                         ? "Crea una cuenta para registrar movimientos."
                         : movimientos.some(m => m.account_id === seleccionada)
                           ? "No hay movimientos que coincidan con los filtros."
                           : "Aún no hay movimientos."}
+
                     </td>
                   </tr>
                 </tbody>
               )}
 
               {[...porFecha].map(([fecha, grupo]) => (
-                <tbody key={fecha} className="divide-y divide-emerald-900/10">
+                <tbody
+                  key={fecha}
+                  className="divide-y divide-emerald-900/10"
+                >
+
                   <tr>
                     <th
-                      colSpan={4}
+                      colSpan={5}
                       scope="rowgroup"
                       className="bg-[#eef8f3] px-4 py-2 text-sm"
                     >
@@ -376,32 +464,48 @@ export function MovimientosPanel({
                   </tr>
 
                   {grupo.map(movimiento => {
-                    const ingreso = movimiento.movement_type === "income";
-                    const Icono = ingreso ? ArrowDownLeft : ArrowUpRight;
+                    const ingreso =
+                      movimiento.movement_type === "income";
+
+                    const Icono = ingreso
+                      ? ArrowDownLeft
+                      : ArrowUpRight;
+
                     const etiqueta = ingreso ? "Ingreso" : "Gasto";
 
                     return (
                       <tr key={movimiento.id}>
+
                         <td className="p-3 sm:px-4">
+
                           <div className="flex items-center gap-2">
+
                             <Icono
                               aria-hidden="true"
                               className={`size-4 shrink-0 ${
-                                ingreso ? "text-emerald-700" : "text-red-700"
+                                ingreso
+                                  ? "text-emerald-700"
+                                  : "text-red-700"
                               }`}
                             />
 
                             <div className="min-w-0">
+
                               <p className="break-words text-sm font-medium">
                                 {movimiento.description ||
                                   nombreCategoria(movimiento.category_id)}
                               </p>
 
                               <p className="break-words text-xs text-slate-600 lg:hidden">
-                                {nombreCategoria(movimiento.category_id)} · {etiqueta}
+                                {nombreCategoria(movimiento.category_id)}
+                                {" · "}
+                                {etiqueta}
                               </p>
+
                             </div>
+
                           </div>
+
                         </td>
 
                         <td className="hidden break-words px-4 py-3 text-sm lg:table-cell">
@@ -414,21 +518,106 @@ export function MovimientosPanel({
 
                         <td
                           className={`p-3 text-right text-sm font-semibold tabular-nums sm:px-4 ${
-                            ingreso ? "text-emerald-800" : "text-red-800"
+                            ingreso
+                              ? "text-emerald-800"
+                              : "text-red-800"
                           }`}
                         >
                           {ingreso ? "+" : "−"}
                           {dinero(movimiento.amount_cents, moneda)}
                         </td>
+
+                        <td className="text-center">
+
+                          <button
+                            type="button"
+                            disabled={ocupado}
+                            aria-label="Eliminar movimiento"
+                            title="Eliminar movimiento"
+                            onClick={() => confirmarEliminacion(movimiento)}
+                            className="inline-flex size-10 cursor-pointer items-center justify-center rounded-lg text-red-700 hover:bg-red-50 disabled:opacity-50"
+                          >
+                            <Trash2
+                              aria-hidden="true"
+                              className="size-4"
+                            />
+                          </button>
+
+                        </td>
+
                       </tr>
                     );
                   })}
+
                 </tbody>
               ))}
+
             </table>
+
           </div>
         </>
       )}
+
+      <dialog
+        ref={dialogo}
+        onCancel={e => {
+          if (ocupado) e.preventDefault();
+        }}
+        onClose={() => setAEliminar(null)}
+        aria-labelledby="titulo-eliminar-movimiento"
+        className="fixed inset-x-0 bottom-0 m-0 w-full max-w-none rounded-t-3xl bg-white p-6 text-[#112820] shadow-2xl backdrop:bg-emerald-950/55 sm:inset-0 sm:m-auto sm:max-w-md sm:rounded-3xl"
+      >
+
+        <Trash2
+          aria-hidden="true"
+          className="mb-3 size-6 text-red-700"
+        />
+
+        <h2
+          id="titulo-eliminar-movimiento"
+          className="text-xl font-bold"
+        >
+          ¿Eliminar movimiento?
+        </h2>
+
+        <p className="mt-2 text-sm text-slate-600">
+          Se eliminará definitivamente{" "}
+          {aEliminar?.description ||
+            (aEliminar && nombreCategoria(aEliminar.category_id))}
+          .
+          El saldo se actualizará automáticamente.
+        </p>
+
+        {errorEliminacion && (
+          <p role="alert" className="mt-3 text-sm text-red-700">
+            {errorEliminacion}
+          </p>
+        )}
+
+        <div className="mt-6 grid grid-cols-2 gap-3">
+
+          <button
+            type="button"
+            disabled={ocupado}
+            onClick={() => dialogo.current?.close()}
+            className="min-h-11 cursor-pointer rounded-xl border border-emerald-900/25 px-3 font-semibold"
+          >
+            Cancelar
+          </button>
+
+          <button
+            type="button"
+            disabled={ocupado}
+            onClick={borrarMovimiento}
+            className="min-h-11 cursor-pointer rounded-xl bg-red-700 px-3 font-semibold text-white disabled:opacity-50"
+          >
+            {ocupado ? "Eliminando…" : "Eliminar"}
+          </button>
+
+        </div>
+
+      </dialog>
+
     </section>
   );
 }
