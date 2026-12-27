@@ -146,14 +146,26 @@ export async function guardarMovimiento(
     return "Revisa los datos del movimiento.";
   }
 
-  const valores = { category_id, movement_type, amount_cents, occurred_on, description: description || null };
+  // Si el formulario no incluye la modalidad, la BD mantiene el valor existente
+  // o utiliza TRUE en nuevas filas. Las políticas RLS autorizan ambas operaciones.
+  const modalidad = form.has("afectaSaldo") ? texto(form, "afectaSaldo") : null;
+  if (modalidad !== null && modalidad !== "true" && modalidad !== "false") {
+    return "Revisa si el movimiento afecta al saldo.";
+  }
+  const valores = {
+    category_id, movement_type, amount_cents, occurred_on, description: description || null,
+    ...(modalidad === null ? {} : { affects_balance: modalidad === "true" }),
+  };
   if (movimientoId) {
     const { data, error } = await supabase.from("movements").update(valores)
       .eq("id", movimientoId).eq("account_id", cuentaId).select("id").maybeSingle();
-    return error || !data ? "No se pudo editar el movimiento." : actualizar();
+    if (error && ["42703", "PGRST204"].includes(error.code)) return "Aplica la migración de movimientos históricos en Supabase.";
+    return error || !data ? "No se pudo editar el movimiento. Revisa tus permisos." : actualizar();
   }
   const { error } = await supabase.from("movements").insert({ account_id: cuentaId, ...valores });
 
+  if (error && ["42703", "PGRST204"].includes(error.code)) return "Aplica la migración de movimientos históricos en Supabase.";
+  if (error?.code === "42501") return "No tienes permiso para registrar este movimiento.";
   return error
     ? "No se pudo guardar el movimiento."
     : actualizar();
@@ -177,4 +189,3 @@ export async function eliminarMovimiento(id: string) {
     ? "No se pudo eliminar el movimiento."
     : actualizar();
 }
-

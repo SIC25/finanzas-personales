@@ -45,11 +45,13 @@ export function MovimientosPanel({
   categorias,
   movimientos,
   hoy,
+  historicosDisponibles,
 }: {
   cuentas: Cuenta[];
   categorias: Categoria[];
   movimientos: Movimiento[];
   hoy: string;
+  historicosDisponibles: boolean;
 }) {
   const nombreCategoria = (id: number) =>
     categorias.find(c => c.id === id)?.name ?? "";
@@ -61,6 +63,7 @@ export function MovimientosPanel({
   const [busqueda, setBusqueda] = useState("");
   const [fechaInicial, setFechaInicial] = useState("");
   const [editando, setEditando] = useState<Movimiento | null>(null);
+  const [afectaSaldo, setAfectaSaldo] = useState(true);
 
   const [tipoRegistro, setTipoRegistro] =
     useState<Movimiento["movement_type"] | "">("");
@@ -91,6 +94,9 @@ export function MovimientosPanel({
   );
 
   const puedeEditar = cuentaActiva !== undefined && cuentaActiva.access_role !== "reader";
+  const esAdministrador = cuentaActiva?.access_role === "owner";
+  const puedeGestionar = (movimiento: Movimiento) =>
+    puedeEditar && (movimiento.affects_balance !== false || esAdministrador);
 
   const moneda =
     cuentas.find(c => c.id === seleccionada)?.currency ?? "PEN";
@@ -134,7 +140,7 @@ export function MovimientosPanel({
   // Eliminar movimiento
 
   async function borrarMovimiento() {
-    if (!aEliminar || ocupado || !puedeEditar) return;
+    if (!aEliminar || ocupado || !puedeGestionar(aEliminar)) return;
 
     setOcupado(true);
 
@@ -161,7 +167,7 @@ export function MovimientosPanel({
   ) {
     event.preventDefault();
 
-    if (!cuentaActiva || ocupado || !puedeEditar) return;
+    if (!cuentaActiva || ocupado || !puedeEditar || (editando && !puedeGestionar(editando))) return;
 
     const datos = new FormData(event.currentTarget);
 
@@ -209,6 +215,7 @@ export function MovimientosPanel({
             className={primario}
             onClick={() => {
               setEditando(null);
+              setAfectaSaldo(true);
               setTipoRegistro("");
               setFechaInicial(hoyEnLima());
               setMensaje("");
@@ -329,6 +336,26 @@ export function MovimientosPanel({
               className={campo}
             />
           </label>
+
+          {esAdministrador && historicosDisponibles && (
+            <div className="rounded-xl border border-emerald-900/15 bg-emerald-50/50 p-4 sm:col-span-2">
+              <input type="hidden" name="afectaSaldo" value={afectaSaldo ? "true" : "false"}/>
+              <label className="flex cursor-pointer items-start gap-3">
+                <input type="checkbox" checked={afectaSaldo} onChange={e => setAfectaSaldo(e.target.checked)}
+                  className="mt-0.5 size-5 shrink-0 accent-emerald-800"/>
+                <span className="text-sm">
+                  <span className="block font-semibold">Afectar saldo de la cuenta</span>
+                  {afectaSaldo
+                    ? "Actualiza el saldo y las métricas del dashboard."
+                    : "Solo registro histórico: aparece en las métricas, sin modificar el saldo ni el crédito disponible."}
+                </span>
+              </label>
+            </div>
+          )}
+          {esAdministrador && !historicosDisponibles && (
+            <p className="text-sm text-amber-900 sm:col-span-2">Aplica la migración de movimientos históricos en Supabase para habilitar esta opción.</p>
+          )}
+          {!esAdministrador && <p className="text-sm text-slate-600 sm:col-span-2">Este movimiento afecta al saldo. Solo el administrador puede registrar movimientos históricos sin impacto.</p>}
 
           <div className="flex flex-wrap gap-2 sm:col-span-2">
 
@@ -516,6 +543,9 @@ export function MovimientosPanel({
                                   nombreCategoria(movimiento.category_id)}
                               </p>
 
+                              {movimiento.affects_balance === false && (
+                                <span className="mt-1 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900">Histórico · sin impacto en saldo</span>
+                              )}
                               <p className="break-words text-xs text-slate-600 lg:hidden">
                                 {nombreCategoria(movimiento.category_id)}
                                 {" · "}
@@ -548,11 +578,12 @@ export function MovimientosPanel({
                         </td>
 
                         <td className="text-center">
-                          {puedeEditar && <div className="flex flex-wrap justify-center">
+                          {puedeGestionar(movimiento) && <div className="flex flex-wrap justify-center">
                           <button type="button" disabled={ocupado} aria-label="Editar movimiento" title="Editar movimiento"
                             className="inline-flex size-9 cursor-pointer items-center justify-center rounded-lg text-emerald-800 hover:bg-emerald-50"
                             onClick={() => {
                               setEditando(movimiento);
+                              setAfectaSaldo(movimiento.affects_balance !== false);
                               setTipoRegistro(movimiento.movement_type);
                               setFechaInicial(movimiento.occurred_on);
                               setMensaje("");
@@ -613,7 +644,7 @@ export function MovimientosPanel({
           {aEliminar?.description ||
             (aEliminar && nombreCategoria(aEliminar.category_id))}
           .
-          El saldo se actualizará automáticamente.
+          {aEliminar?.affects_balance === false ? " Se actualizarán las métricas, sin modificar el saldo." : " El saldo se actualizará automáticamente."}
         </p>
 
         {errorEliminacion && (
@@ -649,4 +680,3 @@ export function MovimientosPanel({
     </section>
   );
 }
-

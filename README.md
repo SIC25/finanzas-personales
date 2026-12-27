@@ -80,3 +80,10 @@ Desde **Resumen**, selecciona el resumen general, todas las cuentas personales, 
 Aplica `supabase/migrations/20261227000200_limite_credito.sql` después de la migración de cuentas compartidas. Al crear una tarjeta, registra la línea aprobada y la deuda de apertura por separado, en la moneda de la cuenta. Las tarjetas anteriores siguen funcionando sin límite hasta que su propietario lo configure en **Cuentas → Editar cuenta**. Los miembros autorizados pueden consultar la línea; solo el propietario puede modificarla.
 
 El crédito utilizado es la deuda actual (apertura + gastos − ingresos registrados en la tarjeta), con mínimo cero. El disponible es el límite menos el utilizado, con mínimo cero. Los gastos que superan el límite se conservan y muestran un exceso; un saldo a favor se presenta por separado y no incrementa el límite. En un periodo histórico se estima el disponible con la deuda al cierre y el límite registrado hoy, no con una línea histórica. El resumen individual, las cuentas y los movimientos muestran el estado de crédito; no se suma como efectivo.
+
+
+### Movimientos históricos sin impacto en el saldo
+
+Aplica `supabase/migrations/20261227000300_movimientos_historicos.sql` tras las migraciones anteriores. Todos los movimientos existentes conservan su impacto en el saldo. Al registrar o editar un movimiento, el propietario (administrador) puede desmarcar **Afectar saldo de la cuenta** para registrar ingresos o gastos que ya están contabilizados, incluso de fechas anteriores. Los movimientos históricos se identifican en el listado y cuentan en ingresos, gastos, balance del mes y categorías del dashboard, pero no alteran el saldo actual, los saldos al cierre ni el crédito disponible. Las cifras de saldo histórico, por tanto, no reconstruyen esos movimientos ya contabilizados.
+
+Los copropietarios pueden gestionar movimientos normales y consultar históricos, pero no crear, editar, reclasificar ni eliminar los históricos; los lectores mantienen su acceso de solo lectura. Las políticas RLS de Supabase aplican esta restricción también a peticiones directas a la API.

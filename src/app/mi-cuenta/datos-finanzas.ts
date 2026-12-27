@@ -13,6 +13,7 @@ export async function cargarDatosFinanzas(incluirCategorias = true, incluirGesti
   const invitaciones: InvitacionCuenta[] = [];
   let compartirDisponible = true;
   let limitesDisponibles = true;
+  let historicosDisponibles = true;
 
   for (let inicio = 0; ; inicio += 500) {
     const { data, error } = await supabase.from("account_members")
@@ -67,13 +68,21 @@ export async function cargarDatosFinanzas(incluirCategorias = true, incluirGesti
   });
 
   for (let inicio = 0; ; inicio += 500) {
-    const { data, error } = await supabase.from("movements")
-      .select("id,account_id,category_id,movement_type,amount_cents,occurred_on,description")
+    const columnas = "id,account_id,category_id,movement_type,amount_cents,occurred_on,description";
+    const consultar = (incluirMarca: boolean) => supabase.from("movements")
+      .select(incluirMarca ? columnas + ",affects_balance" : columnas)
       .order("occurred_on", { ascending: false })
       .order("created_at", { ascending: false }).order("id")
       .range(inicio, inicio + 499);
-    if (error) throw new Error("No se pudieron cargar los movimientos.");
-    movimientos.push(...(data as Movimiento[]));
+    let { data, error } = await consultar(historicosDisponibles);
+    if (error && inicio === 0 && ["42703", "PGRST204"].includes(error.code)) {
+      historicosDisponibles = false;
+      ({ data, error } = await consultar(false));
+    }
+    if (error || !data) throw new Error("No se pudieron cargar los movimientos.");
+    movimientos.push(...(data as unknown as Movimiento[]).map(m => ({
+      ...m, affects_balance: m.affects_balance ?? true,
+    })));
     if (data.length < 500) break;
   }
 
@@ -87,10 +96,9 @@ export async function cargarDatosFinanzas(incluirCategorias = true, incluirGesti
 
   const propias = new Set(cuentas.filter(c => c.access_role === "owner").map(c => c.id));
   return {
-    cuentas, movimientos, categorias, compartirDisponible, limitesDisponibles,
+    cuentas, movimientos, categorias, compartirDisponible, limitesDisponibles, historicosDisponibles,
     miembros: miembros.filter(m => propias.has(m.account_id)),
     invitacionesPropias: invitaciones.filter(i => propias.has(i.account_id)),
     invitacionesRecibidas: invitaciones.filter(i => !propias.has(i.account_id)),
   };
 }
-
