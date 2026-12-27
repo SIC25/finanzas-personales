@@ -74,6 +74,9 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
                       </div>
                     ))}
                   </div>
+                  {r.tieneHistoricos && (
+                    <p className="text-xs text-slate-600">Los ingresos, gastos y el balance del mes incluyen registros históricos sin impacto en el saldo de la cuenta.</p>
+                  )}
                   {c && tarjeta && c.opened_on <= corte && (
                     <EstadoCredito limite={c.credit_limit_cents} saldo={saldoCuenta} moneda={c.currency} historico={!esActual}/>
                   )}

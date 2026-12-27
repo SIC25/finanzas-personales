@@ -13,7 +13,7 @@ export function generateStaticParams() {
 async function Datos({ seccion }: { seccion: string }) {
   await connection();
   const hoy = hoyEnLima();
-  const { cuentas, movimientos, categorias, compartirDisponible, limitesDisponibles, miembros, invitacionesPropias, invitacionesRecibidas } = await cargarDatosFinanzas(seccion !== "cuentas", seccion === "cuentas");
+  const { cuentas, movimientos, categorias, compartirDisponible, limitesDisponibles, historicosDisponibles, miembros, invitacionesPropias, invitacionesRecibidas } = await cargarDatosFinanzas(seccion !== "cuentas", seccion === "cuentas");
 
   if (seccion === "cuentas") {
     return (
@@ -35,6 +35,7 @@ async function Datos({ seccion }: { seccion: string }) {
       cuentas={cuentas}
       categorias={categorias}
       movimientos={movimientos}
+      historicosDisponibles={historicosDisponibles}
     />
   );
 }
@@ -52,4 +53,3 @@ export default async function SeccionPage({
     </Suspense>
   );
 }
-

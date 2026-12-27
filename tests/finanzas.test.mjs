@@ -207,3 +207,48 @@ test("crédito excedido, saldo a favor y tarjetas sin límite previo", async () 
   assert.deepEqual(estadoCredito(500000, 20000), { limite: 500000, utilizado: 0, disponible: 500000, exceso: 0, saldoFavor: 20000, porcentaje: 0 });
   assert.deepEqual(estadoCredito(null, -12000), { limite: null, utilizado: 12000, disponible: null, exceso: null, saldoFavor: 0, porcentaje: null });
 });
+
+
+test("movimientos históricos alimentan métricas pero no alteran el saldo o crédito disponible", async () => {
+  const { calcularSaldos, resumenMensual, estadoCredito } = await import("../src/app/mi-cuenta/finanzas.ts");
+  const cuenta = (id, account_type, saldo) => ({ id, account_type, currency: "PEN", opening_balance_cents: saldo, opened_on: "2026-12-10", archived_at: null });
+  const cuentas = [cuenta("ahorro", "salary", 300000), cuenta("tarjeta", "credit_card", 100000)];
+  const mov = (account_id, movement_type, amount_cents, affects_balance, occurred_on = "2026-12-15") => ({
+    account_id, movement_type, amount_cents, affects_balance, occurred_on, category_id: movement_type === "expense" ? 1 : 2,
+  });
+  const historicos = [mov("ahorro", "expense", 15000, false, "2026-12-01"),
+    mov("ahorro", "income", 50000, false), mov("tarjeta", "expense", 30000, false),
+    mov("tarjeta", "income", 20000, false)];
+  const normales = [mov("ahorro", "expense", 10000, true), mov("tarjeta", "expense", 10000, true)];
+  const movimientos = [...historicos, ...normales];
+  const saldos = calcularSaldos(cuentas, movimientos, "2026-12-27");
+  assert.deepEqual(saldos, calcularSaldos(cuentas, normales, "2026-12-27"));
+  assert.deepEqual(saldos, { ahorro: 290000, tarjeta: -110000 });
+  assert.equal(estadoCredito(500000, saldos.tarjeta).disponible, 390000);
+  const [r] = resumenMensual(cuentas, movimientos, [{ id: 1, name: "Compras" }], "2026-12-27");
+  assert.equal(r.ingresos, 70000);
+  assert.equal(r.gastos, 65000);
+  assert.equal(r.balance, 5000);
+  assert.equal(r.categorias[0].importe, 65000);
+  assert.equal(r.tieneHistoricos, true);
+  assert.equal(r.saldoDisponible, 290000);
+  assert.equal(r.deuda, 110000);
+  assert.equal(resumenMensual(cuentas, normales, [], "2026-12-27")[0].tieneHistoricos, false);
+  assert.deepEqual(calcularSaldos(cuentas, movimientos, "2026-12-05"), { ahorro: 0, tarjeta: 0 });
+  assert.equal(resumenMensual(cuentas, movimientos, [], "2026-12-05")[0].gastos, 15000);
+});
+
+test("cambiar la modalidad de un movimiento recalcula saldo, no métricas", async () => {
+  const { calcularSaldos, resumenMensual } = await import("../src/app/mi-cuenta/finanzas.ts");
+  const cuentas = [{ id: "cuenta", currency: "PEN", account_type: "yape", opening_balance_cents: 100000, opened_on: "2026-12-01" }];
+  const base = { account_id: "cuenta", category_id: 1, movement_type: "expense", amount_cents: 20000, occurred_on: "2026-12-05" };
+  const normal = { ...base, affects_balance: true };
+  const historico = { ...base, affects_balance: false };
+  const corte = "2026-12-27";
+  assert.equal(calcularSaldos(cuentas, [normal], corte).cuenta, 80000);
+  assert.equal(calcularSaldos(cuentas, [historico], corte).cuenta, 100000);
+  assert.equal(calcularSaldos(cuentas, [], corte).cuenta, 100000);
+  assert.equal(resumenMensual(cuentas, [normal], [], corte)[0].gastos, resumenMensual(cuentas, [historico], [], corte)[0].gastos);
+  // Clientes antiguos que aún no envían el campo conservan la semántica anterior.
+  assert.equal(calcularSaldos(cuentas, [base], corte).cuenta, 80000);
+});

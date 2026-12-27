@@ -63,6 +63,7 @@ export type Movimiento = {
   amount_cents: number;
   occurred_on: string;
   description: string | null;
+  affects_balance: boolean;
 };
 
 export function fechaEnLima(fecha: Date) {
@@ -123,7 +124,7 @@ export function calcularSaldos(
       : cuenta.opening_balance_cents * (cuenta.account_type === "credit_card" ? -1 : 1);
   }
   for (const movimiento of movimientos) {
-    if (movimiento.occurred_on > hoy || !activas.has(movimiento.account_id)) continue;
+    if (movimiento.affects_balance === false || movimiento.occurred_on > hoy || !activas.has(movimiento.account_id)) continue;
     saldos[movimiento.account_id] += movimiento.amount_cents *
       (movimiento.movement_type === "income" ? 1 : -1);
   }
@@ -198,6 +199,7 @@ export function resumenMensual(
     let saldoFavor = 0;
     let ingresos = 0;
     let gastos = 0;
+    let tieneHistoricos = false;
     const gastosCategoria = new Map<number, number>();
 
     for (const cuenta of cuentasMoneda) {
@@ -215,6 +217,7 @@ export function resumenMensual(
       if (porCuenta.get(movimiento.account_id)?.currency !== moneda ||
         !movimiento.occurred_on.startsWith(hoy.slice(0, 7)) ||
         movimiento.occurred_on > hoy) continue;
+      if (movimiento.affects_balance === false) tieneHistoricos = true;
       if (movimiento.movement_type === "income") {
         ingresos += movimiento.amount_cents;
       } else {
@@ -225,7 +228,7 @@ export function resumenMensual(
     }
 
     return [{
-      moneda, saldoDisponible, deuda, saldoFavor, ingresos, gastos,
+      moneda, saldoDisponible, deuda, saldoFavor, ingresos, gastos, tieneHistoricos,
       balance: ingresos - gastos,
       categorias: [...gastosCategoria].map(([id, importe]) => ({
         id, nombre: nombres.get(id) ?? "Sin categoría", importe,
@@ -233,4 +236,3 @@ export function resumenMensual(
     }];
   });
 }
-
