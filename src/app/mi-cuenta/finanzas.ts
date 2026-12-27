@@ -10,6 +10,30 @@ export const monedas = ["PEN", "USD", "EUR"] as const;
 
 export type Moneda = typeof monedas[number];
 
+export type RolCuenta = "owner" | "co_owner" | "reader";
+export type RolInvitado = Exclude<RolCuenta, "owner">;
+export const rolesCuenta: Record<RolCuenta, string> = {
+  owner: "Propietario",
+  co_owner: "Copropietario",
+  reader: "Lector",
+};
+
+export type MiembroCuenta = {
+  account_id: string;
+  member_id: string;
+  member_email: string;
+  role: RolInvitado;
+};
+
+export type InvitacionCuenta = {
+  id: string;
+  account_id: string;
+  account_name: string;
+  email: string;
+  role: RolInvitado;
+  expires_at: string;
+};
+
 export type Cuenta = {
   id: string;
   name: string;
@@ -18,8 +42,11 @@ export type Cuenta = {
   custom_type: string | null;
   currency: Moneda;
   opening_balance_cents: number;
+  credit_limit_cents: number | null;
   opened_on: string;
   archived_at: string | null;
+  access_role: RolCuenta;
+  is_shared: boolean;
 };
 
 export type Categoria = {
@@ -38,13 +65,17 @@ export type Movimiento = {
   description: string | null;
 };
 
-export function hoyEnLima() {
+export function fechaEnLima(fecha: Date) {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Lima",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(new Date());
+  }).format(fecha);
+}
+
+export function hoyEnLima() {
+  return fechaEnLima(new Date());
 }
 
 export function centimos(valor: string) {
@@ -99,11 +130,60 @@ export function calcularSaldos(
   return saldos;
 }
 
+/** El crédito disponible nunca se mezcla con efectivo ni aumenta por un saldo a favor. */
+export function estadoCredito(limite: number | null, saldo: number) {
+  const utilizado = Math.max(0, -saldo);
+  return {
+    limite,
+    utilizado,
+    disponible: limite === null ? null : Math.max(0, limite - utilizado),
+    exceso: limite === null ? null : Math.max(0, utilizado - limite),
+    saldoFavor: Math.max(0, saldo),
+    porcentaje: limite === null ? null : utilizado / limite * 100,
+  };
+}
+
+export function periodoResumen(mesSolicitado: unknown, hoy: string) {
+  const mesActual = hoy.slice(0, 7);
+  const mes = typeof mesSolicitado === "string" &&
+    /^\d{4}-\d{2}$/.test(mesSolicitado) &&
+    fechaValida(mesSolicitado + "-01") &&
+    mesSolicitado <= mesActual ? mesSolicitado : mesActual;
+  if (mes === mesActual) return { mes, corte: hoy, esActual: true };
+  const ultimoDia = new Date(mes + "-01T00:00:00Z");
+  ultimoDia.setUTCMonth(ultimoDia.getUTCMonth() + 1, 0);
+  return { mes, corte: ultimoDia.toISOString().slice(0, 10), esActual: false };
+}
+
+export function seleccionResumen(cuentas: Cuenta[], solicitada: unknown) {
+  const personales = cuentas.filter(c => !c.is_shared);
+  const compartidas = cuentas.filter(c => c.is_shared);
+  const cuenta = typeof solicitada === "string" ? cuentas.find(c => c.id === solicitada) : undefined;
+  const seleccion = cuenta?.id ??
+    (solicitada === "personales" && personales.length ? "personales" :
+      solicitada === "compartidas" && compartidas.length ? "compartidas" : "general");
+  const grupos = cuenta ? [{ nombre: cuenta.name, cuentas: [cuenta], compartida: cuenta.is_shared, cuenta }] :
+    [
+      { nombre: "Cuentas personales", cuentas: personales, compartida: false, cuenta: undefined },
+      { nombre: "Cuentas compartidas", cuentas: compartidas, compartida: true, cuenta: undefined },
+    ].filter(g => g.cuentas.length > 0 && (seleccion === "general" ||
+      (seleccion === "compartidas" ? g.compartida : !g.compartida)));
+  return { seleccion, grupos };
+}
+
+export function archivadaAlCorte(cuenta: Cuenta, corte: string) {
+  if (!cuenta.archived_at) return false;
+  const fecha = cuenta.archived_at.length === 10
+    ? cuenta.archived_at : fechaEnLima(new Date(cuenta.archived_at));
+  return fecha <= corte;
+}
+
 export function resumenMensual(
   cuentas: Cuenta[],
   movimientos: Movimiento[],
   categorias: Categoria[],
-  hoy: string
+  hoy: string,
+  incluirSaldoArchivado = false
 ) {
   // Los movimientos históricos de cuentas archivadas siguen formando parte del periodo.
   const saldos = calcularSaldos(cuentas, movimientos, hoy);
@@ -121,7 +201,7 @@ export function resumenMensual(
     const gastosCategoria = new Map<number, number>();
 
     for (const cuenta of cuentasMoneda) {
-      if (cuenta.archived_at || cuenta.opened_on > hoy) continue;
+      if ((!incluirSaldoArchivado && archivadaAlCorte(cuenta, hoy)) || cuenta.opened_on > hoy) continue;
       const saldo = saldos[cuenta.id];
       if (cuenta.account_type === "credit_card") {
         deuda += Math.max(0, -saldo);
@@ -153,3 +233,4 @@ export function resumenMensual(
     }];
   });
 }
+
