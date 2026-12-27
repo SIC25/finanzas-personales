@@ -187,3 +187,23 @@ test("los indicadores históricos y categorías solo incluyen movimientos de la 
   assert.equal(archivada.saldoDisponible, 0);
   assert.equal(resumenMensual([cuentas[4]], [], [], "2026-12-27", true)[0].saldoDisponible, 5000);
 });
+
+test("límite de crédito: apertura, compras, pagos y movimientos futuros", async () => {
+  const { calcularSaldos, estadoCredito } = await import("../src/app/mi-cuenta/finanzas.ts");
+  const tarjeta = { id: "tarjeta", account_type: "credit_card", opening_balance_cents: 100000, credit_limit_cents: 500000, opened_on: "2026-12-01", currency: "PEN" };
+  const compra = { account_id: tarjeta.id, movement_type: "expense", amount_cents: 30000, occurred_on: "2026-12-05" };
+  const pago = { ...compra, movement_type: "income", amount_cents: 20000, occurred_on: "2026-12-06" };
+  const futura = { ...compra, amount_cents: 900000, occurred_on: "2027-01-01" };
+  const estado = (movimientos, corte) => estadoCredito(tarjeta.credit_limit_cents, calcularSaldos([tarjeta], movimientos, corte)[tarjeta.id]);
+  assert.deepEqual(estado([], "2026-12-01"), { limite: 500000, utilizado: 100000, disponible: 400000, exceso: 0, saldoFavor: 0, porcentaje: 20 });
+  assert.equal(estado([compra, pago, futura], "2026-12-05").disponible, 370000);
+  assert.equal(estado([compra, pago, futura], "2026-12-27").disponible, 390000);
+  assert.equal(estado([pago, futura], "2026-12-27").disponible, 420000);
+});
+
+test("crédito excedido, saldo a favor y tarjetas sin límite previo", async () => {
+  const { estadoCredito } = await import("../src/app/mi-cuenta/finanzas.ts");
+  assert.deepEqual(estadoCredito(500000, -600000), { limite: 500000, utilizado: 600000, disponible: 0, exceso: 100000, saldoFavor: 0, porcentaje: 120 });
+  assert.deepEqual(estadoCredito(500000, 20000), { limite: 500000, utilizado: 0, disponible: 500000, exceso: 0, saldoFavor: 20000, porcentaje: 0 });
+  assert.deepEqual(estadoCredito(null, -12000), { limite: null, utilizado: 12000, disponible: null, exceso: null, saldoFavor: 0, porcentaje: null });
+});

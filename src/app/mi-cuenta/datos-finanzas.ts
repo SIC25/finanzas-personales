@@ -12,6 +12,7 @@ export async function cargarDatosFinanzas(incluirCategorias = true, incluirGesti
   const miembros: MiembroCuenta[] = [];
   const invitaciones: InvitacionCuenta[] = [];
   let compartirDisponible = true;
+  let limitesDisponibles = true;
 
   for (let inicio = 0; ; inicio += 500) {
     const { data, error } = await supabase.from("account_members")
@@ -41,12 +42,20 @@ export async function cargarDatosFinanzas(incluirCategorias = true, incluirGesti
   }
   const movimientos: Movimiento[] = [];
   for (let inicio = 0; ; inicio += 500) {
-    const { data, error } = await supabase.from("accounts")
-      .select("id,user_id,name,purpose,account_type,custom_type,currency,opening_balance_cents,opened_on,archived_at")
+    const columnas = "id,user_id,name,purpose,account_type,custom_type,currency,opening_balance_cents,opened_on,archived_at";
+    const consultar = (incluirLimite: boolean) => supabase.from("accounts")
+      .select(incluirLimite ? columnas + ",credit_limit_cents" : columnas)
       .order("created_at", { ascending: false }).order("id")
       .range(inicio, inicio + 499);
-    if (error) throw new Error("No se pudieron cargar las cuentas.");
-    filas.push(...(data as typeof filas));
+    let { data, error } = await consultar(limitesDisponibles);
+    if (error && inicio === 0 && ["42703", "PGRST204"].includes(error.code)) {
+      limitesDisponibles = false;
+      ({ data, error } = await consultar(false));
+    }
+    if (error || !data) throw new Error("No se pudieron cargar las cuentas.");
+    filas.push(...(data as unknown as typeof filas).map(fila => ({
+      ...fila, credit_limit_cents: fila.credit_limit_cents ?? null,
+    })));
     if (data.length < 500) break;
   }
 
@@ -78,9 +87,10 @@ export async function cargarDatosFinanzas(incluirCategorias = true, incluirGesti
 
   const propias = new Set(cuentas.filter(c => c.access_role === "owner").map(c => c.id));
   return {
-    cuentas, movimientos, categorias, compartirDisponible,
+    cuentas, movimientos, categorias, compartirDisponible, limitesDisponibles,
     miembros: miembros.filter(m => propias.has(m.account_id)),
     invitacionesPropias: invitaciones.filter(i => propias.has(i.account_id)),
     invitacionesRecibidas: invitaciones.filter(i => !propias.has(i.account_id)),
   };
 }
+

@@ -6,6 +6,7 @@ import {
   archivadaAlCorte, calcularSaldos, dinero, hoyEnLima,
   periodoResumen, rolesCuenta, resumenMensual, seleccionResumen,
 } from "./finanzas";
+import { EstadoCredito } from "./estado-credito";
 import { FiltrosResumen } from "./filtros-resumen";
 
 type Parametros = Promise<{ cuenta?: string | string[]; mes?: string | string[] }>;
@@ -73,6 +74,9 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
                       </div>
                     ))}
                   </div>
+                  {c && tarjeta && c.opened_on <= corte && (
+                    <EstadoCredito limite={c.credit_limit_cents} saldo={saldoCuenta} moneda={c.currency} historico={!esActual}/>
+                  )}
                   {!c && (
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="rounded-2xl border border-emerald-900/10 bg-white p-4">

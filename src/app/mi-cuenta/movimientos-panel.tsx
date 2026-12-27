@@ -13,6 +13,7 @@ import { useRef, useState, type FormEvent } from "react";
 
 import {
   dinero,
+  calcularSaldos,
   hoyEnLima,
   rolesCuenta,
   type Cuenta,
@@ -24,6 +25,8 @@ import {
   guardarMovimiento,
   eliminarMovimiento,
 } from "./finanzas-actions";
+
+import { EstadoCredito } from "./estado-credito";
 
 const campo =
   "min-h-11 w-full rounded-xl border border-emerald-900/25 bg-white px-3 text-base";
@@ -221,6 +224,10 @@ export function MovimientosPanel({
       {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
 
       {cuentaActiva?.access_role === "reader" && <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">Acceso de solo lectura. Puedes consultar los movimientos de esta cuenta.</p>}
+
+      {cuentaActiva?.account_type === "credit_card" && cuentaActiva.opened_on <= hoy && (
+        <EstadoCredito limite={cuentaActiva.credit_limit_cents} saldo={calcularSaldos([cuentaActiva], movimientos, hoy)[cuentaActiva.id]} moneda={cuentaActiva.currency}/>
+      )}
 
       {fechaInicial && cuentaActiva && puedeEditar ? (
         <form
@@ -642,3 +649,4 @@ export function MovimientosPanel({
     </section>
   );
 }
+

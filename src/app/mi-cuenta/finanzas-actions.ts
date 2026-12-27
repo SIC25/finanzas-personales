@@ -47,6 +47,10 @@ export async function guardarCuenta(form: FormData) {
   const currency = texto(form, "moneda");
   const opening_balance_cents = centimos(texto(form, "saldo"));
   const opened_on = texto(form, "fecha");
+  const limite = account_type === "credit_card" ? centimos(texto(form, "limiteCredito")) : null;
+  if (account_type === "credit_card" && (limite === null || limite <= 0)) {
+    return "Ingresa un límite de crédito mayor que cero.";
+  }
 
   if (
     !name ||
@@ -69,9 +73,11 @@ export async function guardarCuenta(form: FormData) {
     custom_type,
     currency,
     opening_balance_cents,
+    ...(limite !== null ? { credit_limit_cents: limite } : {}),
     opened_on,
   });
 
+  if (error && ["42703", "PGRST204"].includes(error.code)) return "Aplica la migración de límite de crédito en Supabase.";
   return error ? "No se pudo guardar la cuenta." : actualizar();
 }
 
@@ -81,7 +87,12 @@ export async function editarDatosCuenta(id: string, form: FormData) {
   const name = texto(form, "nombre");
   const purpose = texto(form, "proposito");
   if (!name || name.length > 80 || purpose.length > 120) return "Revisa el nombre y propósito.";
-  const { data, error } = await supabase.from("accounts").update({ name, purpose: purpose || null })
+  const limite = form.has("limiteCredito") ? centimos(texto(form, "limiteCredito")) : null;
+  if (form.has("limiteCredito") && (limite === null || limite <= 0)) return "Ingresa un límite de crédito mayor que cero.";
+  const { data, error } = await supabase.from("accounts").update({
+    name, purpose: purpose || null,
+    ...(limite !== null ? { credit_limit_cents: limite } : {}),
+  })
     .eq("id", id).select("id").maybeSingle();
   return error || !data ? "No se pudo editar la cuenta." : actualizar();
 }
@@ -166,3 +177,4 @@ export async function eliminarMovimiento(id: string) {
     ? "No se pudo eliminar el movimiento."
     : actualizar();
 }
+

@@ -19,6 +19,7 @@ import {
   eliminarCuenta as eliminarCuentaBD,
 } from "./finanzas-actions";
 
+import { EstadoCredito } from "./estado-credito";
 import { GestionCuenta, InvitacionesRecibidas } from "./compartir-panel";
 
 const campo =
@@ -33,7 +34,7 @@ function ListadoCuentas({
   cuentas,
   saldos,
   avisar,
-  miembros, invitacionesPropias, compartirDisponible,
+  miembros, invitacionesPropias, compartirDisponible, limitesDisponibles,
 }: {
   cuentas: Cuenta[];
   saldos: Record<string, number>;
@@ -41,6 +42,7 @@ function ListadoCuentas({
   miembros: MiembroCuenta[];
   invitacionesPropias: InvitacionCuenta[];
   compartirDisponible: boolean;
+  limitesDisponibles: boolean;
 }) {
   const [ocupado, setOcupado] = useState(false);
   const [errorEliminacion, setErrorEliminacion] = useState("");
@@ -193,15 +195,16 @@ function ListadoCuentas({
                 </p>
               )}
 
+              {cuenta.account_type === "credit_card" ? (
+                <div className="mt-4"><EstadoCredito limite={cuenta.credit_limit_cents} saldo={saldos[cuenta.id]} moneda={cuenta.currency}/></div>
+              ) : <>
               <p className="mt-4 text-sm text-slate-600">
-                {cuenta.account_type === "credit_card"
-                  ? (saldos[cuenta.id] > 0 ? "Saldo a favor actual" : "Deuda actual")
-                  : "Saldo actual"}
+                Saldo actual
               </p>
               <p className="text-2xl font-bold tabular-nums">
-                {dinero(cuenta.account_type === "credit_card"
-                  ? Math.abs(saldos[cuenta.id]) : saldos[cuenta.id], cuenta.currency)}
+                {dinero(saldos[cuenta.id], cuenta.currency)}
               </p>
+              </>}
               <p className="mt-3 text-sm text-slate-600">
                 {cuenta.account_type === "credit_card"
                   ? "Deuda de apertura"
@@ -223,7 +226,7 @@ function ListadoCuentas({
               </p>
 
               <GestionCuenta cuenta={cuenta} miembros={miembros.filter(m => m.account_id === cuenta.id)}
-                invitaciones={invitacionesPropias.filter(i => i.account_id === cuenta.id)} compartirDisponible={compartirDisponible}/>
+                invitaciones={invitacionesPropias.filter(i => i.account_id === cuenta.id)} compartirDisponible={compartirDisponible} limitesDisponibles={limitesDisponibles}/>
             </li>
           ))}
 
@@ -291,17 +294,19 @@ function ListadoCuentas({
   );
 }
 
-export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, invitacionesRecibidas, compartirDisponible }: {
+export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, invitacionesRecibidas, compartirDisponible, limitesDisponibles }: {
   cuentas: Cuenta[];
   saldos: Record<string, number>;
   miembros: MiembroCuenta[];
   invitacionesPropias: InvitacionCuenta[];
   invitacionesRecibidas: InvitacionCuenta[];
   compartirDisponible: boolean;
+  limitesDisponibles: boolean;
 }) {
   const [formularioAbierto, setFormularioAbierto] = useState(false);
   const [tipoSeleccionado, setTipoSeleccionado] = useState("");
   const [importe, setImporte] = useState("");
+  const [limite, setLimite] = useState("");
   const [fechaInicial, setFechaInicial] = useState("");
   const [moneda, setMoneda] = useState("PEN");
   const [mensaje, setMensaje] = useState("");
@@ -309,10 +314,12 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
 
   const importeInvalido =
     importe !== "" && centimos(importe) === null;
+  const limiteValido = (centimos(limite) ?? 0) > 0;
 
   function abrirFormulario() {
     setTipoSeleccionado("");
     setImporte("");
+    setLimite("");
     setMoneda("PEN");
     setFechaInicial(hoyEnLima());
     setMensaje("");
@@ -435,6 +442,17 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
             </select>
           </label>
 
+          {tipoSeleccionado === "credit_card" && (
+            <label className="text-sm font-medium">
+              Límite de crédito ({moneda})
+              <input name="limiteCredito" inputMode="decimal" required value={limite}
+                onChange={e => setLimite(e.target.value)} placeholder="5000.00"
+                aria-invalid={limite !== "" && !limiteValido} className={campo}/>
+              <span className="mt-1 block font-normal text-slate-600">Monto aprobado por el banco, distinto de la deuda de apertura.</span>
+              {limite !== "" && !limiteValido && <span className="block text-red-700">Ingresa un importe positivo con hasta dos decimales.</span>}
+              {!limitesDisponibles && <span className="block text-amber-900">Aplica la migración de límite de crédito en Supabase para registrar tarjetas nuevas.</span>}
+            </label>
+          )}
           <label className="text-sm font-medium">
             {tipoSeleccionado === "credit_card" ? "Deuda" : "Saldo"}
             {" "}de apertura ({moneda})
@@ -477,7 +495,7 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
 
             <button
               type="submit"
-              disabled={ocupado || importeInvalido}
+              disabled={ocupado || importeInvalido || (tipoSeleccionado === "credit_card" && (!limiteValido || !limitesDisponibles))}
               className={primario}
             >
               Guardar cuenta
@@ -498,9 +516,10 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
 
         </form>
       ) : (
-        <ListadoCuentas cuentas={cuentas} saldos={saldos} avisar={setMensaje} miembros={miembros} invitacionesPropias={invitacionesPropias} compartirDisponible={compartirDisponible} />
+        <ListadoCuentas cuentas={cuentas} saldos={saldos} avisar={setMensaje} miembros={miembros} invitacionesPropias={invitacionesPropias} compartirDisponible={compartirDisponible} limitesDisponibles={limitesDisponibles} />
       )}
 
     </section>
   );
 }
+

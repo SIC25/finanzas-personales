@@ -42,6 +42,7 @@ export type Cuenta = {
   custom_type: string | null;
   currency: Moneda;
   opening_balance_cents: number;
+  credit_limit_cents: number | null;
   opened_on: string;
   archived_at: string | null;
   access_role: RolCuenta;
@@ -127,6 +128,19 @@ export function calcularSaldos(
       (movimiento.movement_type === "income" ? 1 : -1);
   }
   return saldos;
+}
+
+/** El crédito disponible nunca se mezcla con efectivo ni aumenta por un saldo a favor. */
+export function estadoCredito(limite: number | null, saldo: number) {
+  const utilizado = Math.max(0, -saldo);
+  return {
+    limite,
+    utilizado,
+    disponible: limite === null ? null : Math.max(0, limite - utilizado),
+    exceso: limite === null ? null : Math.max(0, utilizado - limite),
+    saldoFavor: Math.max(0, saldo),
+    porcentaje: limite === null ? null : utilizado / limite * 100,
+  };
 }
 
 export function periodoResumen(mesSolicitado: unknown, hoy: string) {

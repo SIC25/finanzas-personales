@@ -40,11 +40,12 @@ export function InvitacionesRecibidas({ invitaciones }: { invitaciones: Invitaci
   );
 }
 
-export function GestionCuenta({ cuenta, miembros, invitaciones, compartirDisponible }: {
+export function GestionCuenta({ cuenta, miembros, invitaciones, compartirDisponible, limitesDisponibles }: {
   cuenta: Cuenta;
   miembros: MiembroCuenta[];
   invitaciones: InvitacionCuenta[];
   compartirDisponible: boolean;
+  limitesDisponibles: boolean;
 }) {
   const [ocupado, setOcupado] = useState(false);
   const [mensaje, setMensaje] = useState("");
@@ -81,6 +82,14 @@ export function GestionCuenta({ cuenta, miembros, invitaciones, compartirDisponi
           <form onSubmit={editar} className="mt-3 space-y-2">
             <label className="block text-sm">Nombre<input name="nombre" defaultValue={cuenta.name} required maxLength={80} className={campo}/></label>
             <label className="block text-sm">Propósito<input name="proposito" defaultValue={cuenta.purpose ?? ""} maxLength={120} className={campo}/></label>
+            {cuenta.access_role === "owner" && cuenta.account_type === "credit_card" && limitesDisponibles && (
+              <label className="block text-sm">Límite de crédito ({cuenta.currency})
+                <input name="limiteCredito" inputMode="decimal" required
+                  defaultValue={cuenta.credit_limit_cents === null ? "" : (cuenta.credit_limit_cents / 100).toFixed(2)}
+                  className={campo}/>
+                <span className="text-xs text-slate-600">Solo el propietario puede modificar el límite.</span>
+              </label>
+            )}
             <button disabled={ocupado} className={boton}>Guardar cambios</button>
           </form>
         </details>
@@ -136,3 +145,4 @@ export function GestionCuenta({ cuenta, miembros, invitaciones, compartirDisponi
     </div>
   );
 }
+

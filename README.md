@@ -74,3 +74,9 @@ La prueba `supabase/tests/cuentas_compartidas.sql` verifica aislamiento, aceptac
 ### Resumen por cuenta y periodo
 
 Desde **Resumen**, selecciona el resumen general, todas las cuentas personales, todas las compartidas o una cuenta específica. El filtro de mes permite consultar indicadores y gastos por categoría de meses anteriores; el saldo se calcula a la fecha de corte (hoy si es el mes actual, o el último día del mes histórico). Una cuenta de crédito muestra deuda o saldo a favor en vez de efectivo. Los saldos compartidos y personales, así como las diferentes monedas, se mantienen separados. No se requiere una migración adicional para estos filtros.
+
+### Límite de tarjetas de crédito
+
+Aplica `supabase/migrations/20261227000200_limite_credito.sql` después de la migración de cuentas compartidas. Al crear una tarjeta, registra la línea aprobada y la deuda de apertura por separado, en la moneda de la cuenta. Las tarjetas anteriores siguen funcionando sin límite hasta que su propietario lo configure en **Cuentas → Editar cuenta**. Los miembros autorizados pueden consultar la línea; solo el propietario puede modificarla.
+
+El crédito utilizado es la deuda actual (apertura + gastos − ingresos registrados en la tarjeta), con mínimo cero. El disponible es el límite menos el utilizado, con mínimo cero. Los gastos que superan el límite se conservan y muestran un exceso; un saldo a favor se presenta por separado y no incrementa el límite. En un periodo histórico se estima el disponible con la deuda al cierre y el límite registrado hoy, no con una línea histórica. El resumen individual, las cuentas y los movimientos muestran el estado de crédito; no se suma como efectivo.
