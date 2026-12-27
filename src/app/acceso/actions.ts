@@ -25,13 +25,13 @@ export async function autenticar(formData: FormData) {
     const { data, error } = await supabase.auth.signUp(credenciales);
 
     if (error) redirect("/acceso?estado=registro-error");
-    redirect(data.session ? "/acceso?estado=sesion" : "/acceso?estado=correo");
+    redirect(data.session ? "/mi-cuenta" : "/acceso?estado=correo");
   }
 
   const { error } = await supabase.auth.signInWithPassword(credenciales);
 
   if (error) redirect("/acceso?estado=ingreso-error");
-  redirect("/acceso?estado=sesion");
+  redirect("/mi-cuenta");
 }
 
 export async function cerrarSesion() {

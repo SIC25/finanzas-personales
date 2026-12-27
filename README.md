@@ -35,7 +35,7 @@ npm ci
 npm run dev
 ```
 
-Abre http://localhost:3000. Esta entrega no requiere variables locales.
+Copia `.env.example` a `.env.local` y configura la URL y la clave publicable de Supabase. Aplica las migraciones del directorio `supabase/migrations` al proyecto de Supabase. Abre http://localhost:3000.
 
 ## Verificaciones
 
@@ -59,4 +59,5 @@ El workflow verifica cada PR hacia `develop` o `main` y cada push a esas ramas. 
 
 ## Estado
 
-Página inicial y pipeline base. La autenticación y las cuentas se implementarán en la siguiente entrega.
+Autenticación, cuentas, movimientos y resumen mensual con saldos reales. El saldo se calcula desde la apertura más ingresos menos gastos hasta hoy (America/Lima). En tarjetas, la deuda de apertura se trata como un saldo negativo; los gastos aumentan la deuda y los ingresos la reducen. El resumen separa monedas y no convierte divisas automáticamente. Se excluyen las cuentas archivadas del saldo disponible, pero sus movimientos históricos siguen incluidos en los totales del periodo. Las transferencias atómicas, presupuestos y recuperación de acceso siguen pendientes.
+
