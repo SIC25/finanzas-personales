@@ -112,3 +112,78 @@ test("saldo a favor de tarjeta no se cuenta como efectivo", async () => {
   assert.equal(r.deuda, 0);
   assert.equal(r.saldoFavor, 400);
 });
+
+
+test("selector distingue cuentas individuales, personales y compartidas y valida el ID", async () => {
+  const { seleccionResumen } = await import("../src/app/mi-cuenta/finanzas.ts");
+  const cuentas = [
+    { id: "bcp", name: "BCP", is_shared: false },
+    { id: "yape", name: "Yape", is_shared: false },
+    { id: "hogar", name: "Hogar", is_shared: true },
+  ];
+  const general = seleccionResumen(cuentas, "general");
+  assert.deepEqual(general.grupos.map(g => g.cuentas.map(c => c.id)), [["bcp", "yape"], ["hogar"]]);
+  assert.deepEqual(seleccionResumen(cuentas, "personales").grupos[0].cuentas.map(c => c.id), ["bcp", "yape"]);
+  assert.deepEqual(seleccionResumen(cuentas, "compartidas").grupos[0].cuentas.map(c => c.id), ["hogar"]);
+  const individual = seleccionResumen(cuentas, "yape");
+  assert.equal(individual.seleccion, "yape");
+  assert.equal(individual.grupos[0].nombre, "Yape");
+  assert.deepEqual(individual.grupos[0].cuentas.map(c => c.id), ["yape"]);
+  assert.equal(seleccionResumen(cuentas, "hogar").grupos[0].compartida, true);
+  // ID no autorizado o parámetro duplicado: nunca se incorpora una cuenta ajena.
+  assert.equal(seleccionResumen(cuentas, "ajena").seleccion, "general");
+  assert.equal(seleccionResumen(cuentas, ["bcp", "yape"]).seleccion, "general");
+  assert.deepEqual(seleccionResumen([], "ajena").grupos, []);
+});
+
+test("filtro mensual usa el día actual o último día del mes y rechaza valores inválidos", async () => {
+  const { periodoResumen } = await import("../src/app/mi-cuenta/finanzas.ts");
+  const hoy = "2026-12-27";
+  assert.deepEqual(periodoResumen("2026-12", hoy), { mes: "2026-12", corte: hoy, esActual: true });
+  assert.deepEqual(periodoResumen("2026-11", hoy), { mes: "2026-11", corte: "2026-11-30", esActual: false });
+  assert.equal(periodoResumen("2024-02", hoy).corte, "2024-02-29");
+  assert.equal(periodoResumen("2026-02", hoy).corte, "2026-02-28");
+  for (const valor of [undefined, "2027-01", "2026-13", "0000-01", "2026-1", "2026-11-01", ["2026-11"]]) {
+    assert.equal(periodoResumen(valor, hoy).corte, hoy);
+  }
+});
+
+test("los indicadores históricos y categorías solo incluyen movimientos de la cuenta seleccionada", async () => {
+  const { periodoResumen, seleccionResumen, resumenMensual } = await import("../src/app/mi-cuenta/finanzas.ts");
+  const cuenta = (id, currency, is_shared, opening_balance_cents, archived_at = null) => ({
+    id, name: id, currency, is_shared, opening_balance_cents, archived_at,
+    account_type: "other", opened_on: "2026-10-01",
+  });
+  const cuentas = [
+    cuenta("bcp", "PEN", false, 10000),
+    cuenta("yape", "PEN", false, 1000),
+    cuenta("usd", "USD", false, 1000),
+    cuenta("hogar", "PEN", true, 2000),
+    cuenta("archivada", "PEN", false, 5000, "2026-12-02T04:00:00Z"),
+  ];
+  const m = (account_id, movement_type, amount_cents, occurred_on, category_id = 1) =>
+    ({ account_id, movement_type, amount_cents, occurred_on, category_id });
+  const movimientos = [
+    m("bcp", "income", 1500, "2026-10-31"), m("bcp", "expense", 300, "2026-11-01"),
+    m("bcp", "income", 900, "2026-12-01"), m("yape", "expense", 700, "2026-11-01"),
+    m("hogar", "expense", 200, "2026-11-02", 2), m("usd", "income", 100, "2026-11-30"),
+    m("ajena", "expense", 100000, "2026-11-30"),
+  ];
+  const categorias = [{id: 1, name: "Compras"}, {id: 2, name: "Hogar"}];
+  const corte = periodoResumen("2026-11", "2026-12-27").corte;
+  const solo = seleccionResumen(cuentas, "bcp").grupos[0].cuentas;
+  const [bcp] = resumenMensual(solo, movimientos, categorias, corte);
+  assert.equal(bcp.saldoDisponible, 11200);
+  assert.equal(bcp.ingresos, 0);
+  assert.equal(bcp.gastos, 300);
+  assert.deepEqual(bcp.categorias, [{id: 1, nombre: "Compras", importe: 300}]);
+  const [hogar] = resumenMensual(seleccionResumen(cuentas, "compartidas").grupos[0].cuentas, movimientos, categorias, corte);
+  assert.equal(hogar.gastos, 200);
+  const [pen, usd] = resumenMensual(seleccionResumen(cuentas, "personales").grupos[0].cuentas, movimientos, categorias, corte);
+  assert.equal(pen.saldoDisponible, 16500); // incluida la cuenta aún activa al cierre
+  assert.equal(pen.gastos, 1000);
+  assert.equal(usd.saldoDisponible, 1100);
+  const [archivada] = resumenMensual([cuentas[4]], [], [], "2026-12-27");
+  assert.equal(archivada.saldoDisponible, 0);
+  assert.equal(resumenMensual([cuentas[4]], [], [], "2026-12-27", true)[0].saldoDisponible, 5000);
+});

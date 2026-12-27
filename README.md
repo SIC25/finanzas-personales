@@ -69,3 +69,8 @@ El propietario administra los accesos desde **Cuentas → Administrar acceso**. 
 Aplica la migración `supabase/migrations/20261227000100_cuentas_compartidas.sql` antes de habilitar esta funcionalidad. La aplicación conserva el funcionamiento anterior cuando las tablas nuevas todavía no existen. No se necesita una clave de servicio ni se cambian las cuentas existentes. Los permisos se comprueban con RLS y funciones de base de datos; las invitaciones no conceden acceso hasta que el destinatario verificado las acepte. Las cuentas compartidas aparecen separadas de las personales en el resumen.
 
 La prueba `supabase/tests/cuentas_compartidas.sql` verifica aislamiento, aceptación por correo verificado, permisos de escritura, revocación, abandono y borrado en cascada. Ejecútala únicamente contra una base de datos **de pruebas** con las migraciones aplicadas, mediante psql; las filas de prueba se revierten al terminar.
+
+
+### Resumen por cuenta y periodo
+
+Desde **Resumen**, selecciona el resumen general, todas las cuentas personales, todas las compartidas o una cuenta específica. El filtro de mes permite consultar indicadores y gastos por categoría de meses anteriores; el saldo se calcula a la fecha de corte (hoy si es el mes actual, o el último día del mes histórico). Una cuenta de crédito muestra deuda o saldo a favor en vez de efectivo. Los saldos compartidos y personales, así como las diferentes monedas, se mantienen separados. No se requiere una migración adicional para estos filtros.
