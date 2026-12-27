@@ -13,13 +13,17 @@ export function generateStaticParams() {
 async function Datos({ seccion }: { seccion: string }) {
   await connection();
   const hoy = hoyEnLima();
-  const { cuentas, movimientos, categorias } = await cargarDatosFinanzas(seccion !== "cuentas");
+  const { cuentas, movimientos, categorias, compartirDisponible, miembros, invitacionesPropias, invitacionesRecibidas } = await cargarDatosFinanzas(seccion !== "cuentas", seccion === "cuentas");
 
   if (seccion === "cuentas") {
     return (
       <CuentasPanel
         cuentas={cuentas.filter(c => !c.archived_at)}
         saldos={calcularSaldos(cuentas, movimientos, hoy)}
+        compartirDisponible={compartirDisponible}
+        miembros={miembros}
+        invitacionesPropias={invitacionesPropias}
+        invitacionesRecibidas={invitacionesRecibidas}
       />
     );
   }

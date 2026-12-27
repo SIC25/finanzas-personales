@@ -10,12 +10,16 @@ import {
   tipos,
   centimos,
   type Cuenta,
+  type MiembroCuenta,
+  type InvitacionCuenta,
 } from "./finanzas";
 
 import {
   guardarCuenta,
   eliminarCuenta as eliminarCuentaBD,
 } from "./finanzas-actions";
+
+import { GestionCuenta, InvitacionesRecibidas } from "./compartir-panel";
 
 const campo =
   "mt-1.5 min-h-11 w-full rounded-xl border border-emerald-900/25 bg-white px-3 text-base";
@@ -29,10 +33,14 @@ function ListadoCuentas({
   cuentas,
   saldos,
   avisar,
+  miembros, invitacionesPropias, compartirDisponible,
 }: {
   cuentas: Cuenta[];
   saldos: Record<string, number>;
   avisar: (mensaje: string) => void;
+  miembros: MiembroCuenta[];
+  invitacionesPropias: InvitacionCuenta[];
+  compartirDisponible: boolean;
 }) {
   const [ocupado, setOcupado] = useState(false);
   const [errorEliminacion, setErrorEliminacion] = useState("");
@@ -163,7 +171,7 @@ function ListadoCuentas({
 
                 </div>
 
-                <button
+                {cuenta.access_role === "owner" && <button
                   type="button"
                   aria-label={`Eliminar ${cuenta.name}`}
                   onClick={() => abrirConfirmacion(cuenta)}
@@ -171,7 +179,7 @@ function ListadoCuentas({
                 >
                   <Trash2 aria-hidden="true" className="size-4" />
                   Eliminar
-                </button>
+                </button>}
 
               </div>
 
@@ -214,6 +222,8 @@ function ListadoCuentas({
                 </time>
               </p>
 
+              <GestionCuenta cuenta={cuenta} miembros={miembros.filter(m => m.account_id === cuenta.id)}
+                invitaciones={invitacionesPropias.filter(i => i.account_id === cuenta.id)} compartirDisponible={compartirDisponible}/>
             </li>
           ))}
 
@@ -281,7 +291,14 @@ function ListadoCuentas({
   );
 }
 
-export function CuentasPanel({ cuentas, saldos }: { cuentas: Cuenta[]; saldos: Record<string, number> }) {
+export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, invitacionesRecibidas, compartirDisponible }: {
+  cuentas: Cuenta[];
+  saldos: Record<string, number>;
+  miembros: MiembroCuenta[];
+  invitacionesPropias: InvitacionCuenta[];
+  invitacionesRecibidas: InvitacionCuenta[];
+  compartirDisponible: boolean;
+}) {
   const [formularioAbierto, setFormularioAbierto] = useState(false);
   const [tipoSeleccionado, setTipoSeleccionado] = useState("");
   const [importe, setImporte] = useState("");
@@ -349,6 +366,8 @@ export function CuentasPanel({ cuentas, saldos }: { cuentas: Cuenta[]; saldos: R
       </header>
 
       {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
+      {!compartirDisponible && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Cuentas compartidas aún no disponibles. Aplica la migración de Supabase para habilitarlas.</p>}
+      {compartirDisponible && <InvitacionesRecibidas invitaciones={invitacionesRecibidas}/> }
 
       {formularioAbierto ? (
         <form
@@ -479,7 +498,7 @@ export function CuentasPanel({ cuentas, saldos }: { cuentas: Cuenta[]; saldos: R
 
         </form>
       ) : (
-        <ListadoCuentas cuentas={cuentas} saldos={saldos} avisar={setMensaje} />
+        <ListadoCuentas cuentas={cuentas} saldos={saldos} avisar={setMensaje} miembros={miembros} invitacionesPropias={invitacionesPropias} compartirDisponible={compartirDisponible} />
       )}
 
     </section>

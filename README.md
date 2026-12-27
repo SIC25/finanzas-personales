@@ -61,3 +61,11 @@ El workflow verifica cada PR hacia `develop` o `main` y cada push a esas ramas. 
 
 Autenticación, cuentas, movimientos y resumen mensual con saldos reales. El saldo se calcula desde la apertura más ingresos menos gastos hasta hoy (America/Lima). En tarjetas, la deuda de apertura se trata como un saldo negativo; los gastos aumentan la deuda y los ingresos la reducen. El resumen separa monedas y no convierte divisas automáticamente. Se excluyen las cuentas archivadas del saldo disponible, pero sus movimientos históricos siguen incluidos en los totales del periodo. Las transferencias atómicas, presupuestos y recuperación de acceso siguen pendientes.
 
+
+## Cuentas compartidas
+
+El propietario administra los accesos desde **Cuentas → Administrar acceso**. Puede invitar por correo a un copropietario (registra, edita y elimina movimientos y edita nombre/propósito de la cuenta) o a un lector (solo consulta). Los invitados aceptan o rechazan desde **Cuentas → Invitaciones recibidas** con su propio correo verificado. No se envían correos automáticos; las invitaciones caducan en 14 días. El propietario puede cambiar el rol, revocar acceso o cancelar invitaciones; el miembro puede abandonar sin borrar el historial. El propietario sigue siendo el único que puede eliminar la cuenta, modificar la apertura, cambiar el tipo de cuenta o archivarla.
+
+Aplica la migración `supabase/migrations/20261227000100_cuentas_compartidas.sql` antes de habilitar esta funcionalidad. La aplicación conserva el funcionamiento anterior cuando las tablas nuevas todavía no existen. No se necesita una clave de servicio ni se cambian las cuentas existentes. Los permisos se comprueban con RLS y funciones de base de datos; las invitaciones no conceden acceso hasta que el destinatario verificado las acepte. Las cuentas compartidas aparecen separadas de las personales en el resumen.
+
+La prueba `supabase/tests/cuentas_compartidas.sql` verifica aislamiento, aceptación por correo verificado, permisos de escritura, revocación, abandono y borrado en cascada. Ejecútala únicamente contra una base de datos **de pruebas** con las migraciones aplicadas, mediante psql; las filas de prueba se revierten al terminar.

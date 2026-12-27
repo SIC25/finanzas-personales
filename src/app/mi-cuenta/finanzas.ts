@@ -10,6 +10,30 @@ export const monedas = ["PEN", "USD", "EUR"] as const;
 
 export type Moneda = typeof monedas[number];
 
+export type RolCuenta = "owner" | "co_owner" | "reader";
+export type RolInvitado = Exclude<RolCuenta, "owner">;
+export const rolesCuenta: Record<RolCuenta, string> = {
+  owner: "Propietario",
+  co_owner: "Copropietario",
+  reader: "Lector",
+};
+
+export type MiembroCuenta = {
+  account_id: string;
+  member_id: string;
+  member_email: string;
+  role: RolInvitado;
+};
+
+export type InvitacionCuenta = {
+  id: string;
+  account_id: string;
+  account_name: string;
+  email: string;
+  role: RolInvitado;
+  expires_at: string;
+};
+
 export type Cuenta = {
   id: string;
   name: string;
@@ -20,6 +44,8 @@ export type Cuenta = {
   opening_balance_cents: number;
   opened_on: string;
   archived_at: string | null;
+  access_role: RolCuenta;
+  is_shared: boolean;
 };
 
 export type Categoria = {

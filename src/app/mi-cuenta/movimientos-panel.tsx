@@ -4,6 +4,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Plus,
+  Pencil,
   Search,
   Trash2,
 } from "lucide-react";
@@ -13,6 +14,7 @@ import { useRef, useState, type FormEvent } from "react";
 import {
   dinero,
   hoyEnLima,
+  rolesCuenta,
   type Cuenta,
   type Categoria,
   type Movimiento,
@@ -55,6 +57,7 @@ export function MovimientosPanel({
   const [tipo, setTipo] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [fechaInicial, setFechaInicial] = useState("");
+  const [editando, setEditando] = useState<Movimiento | null>(null);
 
   const [tipoRegistro, setTipoRegistro] =
     useState<Movimiento["movement_type"] | "">("");
@@ -73,7 +76,7 @@ export function MovimientosPanel({
   const opciones = new Map(
     cuentas
       .filter(c => !c.archived_at)
-      .map(c => [c.id, c.name])
+      .map(c => [c.id, c.access_role === "owner" ? c.name : `${c.name} · ${rolesCuenta[c.access_role]}`])
   );
 
   const seleccionada = opciones.has(cuentaId)
@@ -83,6 +86,8 @@ export function MovimientosPanel({
   const cuentaActiva = cuentas.find(
     c => c.id === seleccionada && !c.archived_at
   );
+
+  const puedeEditar = cuentaActiva !== undefined && cuentaActiva.access_role !== "reader";
 
   const moneda =
     cuentas.find(c => c.id === seleccionada)?.currency ?? "PEN";
@@ -126,7 +131,7 @@ export function MovimientosPanel({
   // Eliminar movimiento
 
   async function borrarMovimiento() {
-    if (!aEliminar || ocupado) return;
+    if (!aEliminar || ocupado || !puedeEditar) return;
 
     setOcupado(true);
 
@@ -153,7 +158,7 @@ export function MovimientosPanel({
   ) {
     event.preventDefault();
 
-    if (!cuentaActiva || ocupado) return;
+    if (!cuentaActiva || ocupado || !puedeEditar) return;
 
     const datos = new FormData(event.currentTarget);
 
@@ -162,16 +167,18 @@ export function MovimientosPanel({
     try {
       const error = await guardarMovimiento(
         cuentaActiva.id,
-        datos
+        datos,
+        editando?.id
       );
 
-      setMensaje(error || "Movimiento registrado.");
+      setMensaje(error || (editando ? "Movimiento actualizado." : "Movimiento registrado."));
 
       if (!error) {
         setPeriodo("");
         setTipo("");
         setBusqueda("");
         setFechaInicial("");
+        setEditando(null);
       }
     } catch {
       setMensaje("No se pudo guardar el movimiento.");
@@ -192,12 +199,13 @@ export function MovimientosPanel({
           Movimientos
         </h1>
 
-        {!fechaInicial && (
+        {!fechaInicial && puedeEditar && (
           <button
             type="button"
             disabled={!cuentaActiva}
             className={primario}
             onClick={() => {
+              setEditando(null);
               setTipoRegistro("");
               setFechaInicial(hoyEnLima());
               setMensaje("");
@@ -212,7 +220,9 @@ export function MovimientosPanel({
 
       {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
 
-      {fechaInicial && cuentaActiva ? (
+      {cuentaActiva?.access_role === "reader" && <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">Acceso de solo lectura. Puedes consultar los movimientos de esta cuenta.</p>}
+
+      {fechaInicial && cuentaActiva && puedeEditar ? (
         <form
           method="post"
           onSubmit={registrarMovimiento}
@@ -220,7 +230,7 @@ export function MovimientosPanel({
         >
 
           <p className="text-sm sm:col-span-2">
-            Cuenta: <strong>{cuentaActiva.name}</strong>
+            {editando ? "Editar movimiento" : "Registrar movimiento"} · <strong>{cuentaActiva.name}</strong>
           </p>
 
           <label className="grid gap-1.5 text-sm font-medium">
@@ -252,6 +262,7 @@ export function MovimientosPanel({
 
             <input
               name="importe"
+              defaultValue={editando ? (editando.amount_cents / 100).toFixed(2) : ""}
               inputMode="decimal"
               pattern="[0-9]{1,9}([.,][0-9]{1,2})?"
               title="Usa un importe con hasta dos decimales."
@@ -267,7 +278,7 @@ export function MovimientosPanel({
               key={tipoRegistro}
               name="categoria"
               disabled={!tipoRegistro}
-              defaultValue=""
+              defaultValue={editando && editando.movement_type === tipoRegistro ? String(editando.category_id) : ""}
               required
               className={campo}
             >
@@ -295,7 +306,7 @@ export function MovimientosPanel({
               name="fecha"
               type="date"
               defaultValue={fechaInicial}
-              max={fechaInicial}
+              max={hoyEnLima()}
               required
               className={campo}
             />
@@ -306,6 +317,7 @@ export function MovimientosPanel({
 
             <input
               name="descripcion"
+              defaultValue={editando?.description ?? ""}
               maxLength={160}
               className={campo}
             />
@@ -318,7 +330,7 @@ export function MovimientosPanel({
               disabled={ocupado}
               className={primario}
             >
-              Guardar movimiento
+              {editando ? "Guardar cambios" : "Guardar movimiento"}
             </button>
 
             <button
@@ -326,6 +338,7 @@ export function MovimientosPanel({
               className="min-h-11 cursor-pointer rounded-xl border border-emerald-900/25 px-4"
               onClick={() => {
                 setFechaInicial("");
+                setEditando(null);
                 setMensaje("");
               }}
             >
@@ -422,7 +435,7 @@ export function MovimientosPanel({
                     Importe
                   </th>
 
-                  <th scope="col" className="w-12">
+                  <th scope="col" className={puedeEditar ? "w-20 sm:w-24" : "w-8"}>
                     <span className="sr-only">Acciones</span>
                   </th>
 
@@ -528,7 +541,15 @@ export function MovimientosPanel({
                         </td>
 
                         <td className="text-center">
-
+                          {puedeEditar && <div className="flex flex-wrap justify-center">
+                          <button type="button" disabled={ocupado} aria-label="Editar movimiento" title="Editar movimiento"
+                            className="inline-flex size-9 cursor-pointer items-center justify-center rounded-lg text-emerald-800 hover:bg-emerald-50"
+                            onClick={() => {
+                              setEditando(movimiento);
+                              setTipoRegistro(movimiento.movement_type);
+                              setFechaInicial(movimiento.occurred_on);
+                              setMensaje("");
+                            }}><Pencil className="size-4" aria-hidden="true"/></button>
                           <button
                             type="button"
                             disabled={ocupado}
@@ -542,7 +563,7 @@ export function MovimientosPanel({
                               className="size-4"
                             />
                           </button>
-
+                          </div>}
                         </td>
 
                       </tr>

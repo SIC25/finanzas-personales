@@ -75,6 +75,17 @@ export async function guardarCuenta(form: FormData) {
   return error ? "No se pudo guardar la cuenta." : actualizar();
 }
 
+export async function editarDatosCuenta(id: string, form: FormData) {
+  const supabase = await cliente();
+  if (!supabase) return "Inicia sesión nuevamente.";
+  const name = texto(form, "nombre");
+  const purpose = texto(form, "proposito");
+  if (!name || name.length > 80 || purpose.length > 120) return "Revisa el nombre y propósito.";
+  const { data, error } = await supabase.from("accounts").update({ name, purpose: purpose || null })
+    .eq("id", id).select("id").maybeSingle();
+  return error || !data ? "No se pudo editar la cuenta." : actualizar();
+}
+
 // ELIMINAR CUENTA DEFINITIVAMENTE
 
 export async function eliminarCuenta(id: string) {
@@ -98,7 +109,8 @@ export async function eliminarCuenta(id: string) {
 
 export async function guardarMovimiento(
   cuentaId: string,
-  form: FormData
+  form: FormData,
+  movimientoId?: string
 ) {
   const supabase = await cliente();
 
@@ -123,14 +135,13 @@ export async function guardarMovimiento(
     return "Revisa los datos del movimiento.";
   }
 
-  const { error } = await supabase.from("movements").insert({
-    account_id: cuentaId,
-    category_id,
-    movement_type,
-    amount_cents,
-    occurred_on,
-    description: description || null,
-  });
+  const valores = { category_id, movement_type, amount_cents, occurred_on, description: description || null };
+  if (movimientoId) {
+    const { data, error } = await supabase.from("movements").update(valores)
+      .eq("id", movimientoId).eq("account_id", cuentaId).select("id").maybeSingle();
+    return error || !data ? "No se pudo editar el movimiento." : actualizar();
+  }
+  const { error } = await supabase.from("movements").insert({ account_id: cuentaId, ...valores });
 
   return error
     ? "No se pudo guardar el movimiento."

@@ -11,9 +11,12 @@ async function ResumenFinanciero() {
     month: "long", year: "numeric", timeZone: "UTC",
   }).format(new Date(hoy + "T00:00:00Z"));
   const { cuentas, movimientos, categorias } = await cargarDatosFinanzas();
-  const resumen = resumenMensual(cuentas, movimientos, categorias, hoy);
+  const grupos = [
+    { nombre: "Cuentas personales", cuentas: cuentas.filter(c => !c.is_shared) },
+    { nombre: "Cuentas compartidas", cuentas: cuentas.filter(c => c.is_shared) },
+  ].filter(g => g.cuentas.length > 0);
 
-  if (resumen.length === 0) {
+  if (grupos.length === 0) {
     return (
       <section className="rounded-2xl border border-emerald-900/10 bg-white p-6">
         <h2 className="text-lg font-semibold">Aún no tienes cuentas</h2>
@@ -26,7 +29,11 @@ async function ResumenFinanciero() {
   return (
     <div className="space-y-8">
       <p className="text-sm capitalize text-slate-600">Periodo: {periodo} · hasta el {hoy.split("-").reverse().join("/")}</p>
-      {resumen.map(r => {
+      {grupos.map(g => (
+        <section key={g.nombre} className="space-y-5">
+          <h2 className="text-xl font-bold">{g.nombre}</h2>
+          {g.nombre === "Cuentas compartidas" && <p className="text-sm text-slate-600">El saldo corresponde a las cuentas completas, no exclusivamente a tu participación personal.</p>}
+          {resumenMensual(g.cuentas, movimientos, categorias, hoy).map(r => {
         const indicadores = [
           { titulo: "Saldo disponible", valor: r.saldoDisponible },
           { titulo: "Ingresos del mes", valor: r.ingresos },
@@ -80,6 +87,8 @@ async function ResumenFinanciero() {
           </section>
         );
       })}
+        </section>
+      ))}
     </div>
   );
 }
