@@ -27,9 +27,11 @@ const opciones = Object.entries(tipos);
 
 function ListadoCuentas({
   cuentas,
+  saldos,
   avisar,
 }: {
   cuentas: Cuenta[];
+  saldos: Record<string, number>;
   avisar: (mensaje: string) => void;
 }) {
   const [ocupado, setOcupado] = useState(false);
@@ -185,11 +187,20 @@ function ListadoCuentas({
 
               <p className="mt-4 text-sm text-slate-600">
                 {cuenta.account_type === "credit_card"
+                  ? (saldos[cuenta.id] > 0 ? "Saldo a favor actual" : "Deuda actual")
+                  : "Saldo actual"}
+              </p>
+              <p className="text-2xl font-bold tabular-nums">
+                {dinero(cuenta.account_type === "credit_card"
+                  ? Math.abs(saldos[cuenta.id]) : saldos[cuenta.id], cuenta.currency)}
+              </p>
+              <p className="mt-3 text-sm text-slate-600">
+                {cuenta.account_type === "credit_card"
                   ? "Deuda de apertura"
                   : "Saldo de apertura"}
               </p>
 
-              <p className="text-xl font-bold tabular-nums">
+              <p className="text-base font-semibold tabular-nums">
                 {dinero(
                   cuenta.opening_balance_cents,
                   cuenta.currency
@@ -270,7 +281,7 @@ function ListadoCuentas({
   );
 }
 
-export function CuentasPanel({ cuentas }: { cuentas: Cuenta[] }) {
+export function CuentasPanel({ cuentas, saldos }: { cuentas: Cuenta[]; saldos: Record<string, number> }) {
   const [formularioAbierto, setFormularioAbierto] = useState(false);
   const [tipoSeleccionado, setTipoSeleccionado] = useState("");
   const [importe, setImporte] = useState("");
@@ -468,7 +479,7 @@ export function CuentasPanel({ cuentas }: { cuentas: Cuenta[] }) {
 
         </form>
       ) : (
-        <ListadoCuentas cuentas={cuentas} avisar={setMensaje} />
+        <ListadoCuentas cuentas={cuentas} saldos={saldos} avisar={setMensaje} />
       )}
 
     </section>
