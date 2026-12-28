@@ -96,7 +96,7 @@ export function MovimientosPanel({
   const puedeEditar = cuentaActiva !== undefined && cuentaActiva.access_role !== "reader";
   const esAdministrador = cuentaActiva?.access_role === "owner";
   const puedeGestionar = (movimiento: Movimiento) =>
-    puedeEditar && !movimiento.transfer_id && !movimiento.adjustment_id && (movimiento.affects_balance !== false || esAdministrador);
+    puedeEditar && !movimiento.transfer_id && !movimiento.adjustment_id && !movimiento.installment_plan_id && (movimiento.affects_balance !== false || esAdministrador);
 
   const moneda =
     cuentas.find(c => c.id === seleccionada)?.currency ?? "PEN";
@@ -520,7 +520,7 @@ export function MovimientosPanel({
                       ? ArrowDownLeft
                       : ArrowUpRight;
 
-                    const etiqueta = movimiento.adjustment_id ? "Ajuste" : movimiento.transfer_id ? "Transferencia" : ingreso ? "Ingreso" : "Gasto";
+                    const etiqueta = movimiento.installment_plan_id ? "Compra en cuotas" : movimiento.adjustment_id ? "Ajuste" : movimiento.transfer_id ? "Transferencia" : ingreso ? "Ingreso" : "Gasto";
 
                     return (
                       <tr key={movimiento.id}>
@@ -545,6 +545,7 @@ export function MovimientosPanel({
                                   nombreCategoria(movimiento.category_id)}
                               </p>
 
+                              {movimiento.installment_plan_id && <a href={`/mi-cuenta/tarjetas?cuenta=${movimiento.account_id}`} className="mt-1 block text-xs font-medium text-emerald-800 underline">Compra en cuotas · ver calendario</a>}
                               {movimiento.affects_balance === false && (
                                 <span className="mt-1 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900">Histórico · sin impacto en saldo</span>
                               )}

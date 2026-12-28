@@ -136,3 +136,21 @@ Prueba manual con una base de **prueba**:
 6. Prueba recuperación de contraseña con un correo de prueba. Activa los recordatorios únicamente si configuraste un servicio de correo de pruebas.
 
 El archivo `supabase/tests/operaciones_planificacion.sql` prueba la migración y sus permisos. Ejecútalo solo en una base aislada.
+
+## Tarjetas de crédito avanzadas
+
+Aplica `supabase/migrations/20261227000500_tarjetas_avanzadas.sql` una vez, después de las migraciones anteriores. La sección **Tarjetas** está disponible en el menú, en Cuentas y en el resumen individual de la tarjeta.
+
+- **Compras en cuotas:** el propietario registra el monto completo de la compra, categoría, fecha, número de cuotas (2 a 60), primer cierre y día de cierre para las siguientes. La compra crea un único gasto y consume la línea completa inmediatamente; los vencimientos del calendario no son nuevos movimientos. Se distribuyen céntimos exactamente y se conserva el día de cierre en meses cortos. Si la operación ya está incluida en la deuda inicial, desmarca Afectar saldo para registrar solo las métricas y el calendario. Editar/eliminar una compra actualiza tanto el movimiento como el plan atómicamente; no puede modificarse la fila original por separado.
+- **Estados de cuenta:** registra la fecha de cierre real, fecha de vencimiento, total facturado y pago mínimo indicado por el banco. Guardar otra vez el mismo cierre actualiza ese estado. Estos datos son una fotografía del banco y no crean movimientos ni deuda. El dashboard muestra el pendiente facturado **estimado**, descontando abonos registrados después de la fecha de cierre (no los del mismo día), hasta el corte seleccionado, limitado a la deuda registrada. Los ajustes de saldo y los movimientos históricos no se interpretan como pagos. La diferencia se muestra como consumos por facturar. Sin estado registrado no se inventa una deuda facturada. La aplicación del abono y los pagos mínimos reales pueden diferir según el banco.
+- **Próximas cuotas:** calendario nominal posterior al último cierre registrado (o fecha consultada si no hay estado), no representa cuotas pagadas o una nueva deuda; anticipos y ajustes pueden modificar el importe efectivamente facturado.
+- **Cargos:** registra el monto de intereses o comisiones efectivamente cobrado, sin cálculo automático de tasas. Si ya fue contabilizado, puede registrarse como histórico.
+- Solo el propietario administra planes de cuotas y estados. Los miembros autorizados consultan el calendario; los copropietarios mantienen los permisos para movimientos normales.
+
+### Prueba manual
+
+1. Crea una tarjeta con línea S/ 5,000 y deuda inicial S/ 0. En Tarjetas registra una compra de S/ 1,200 en seis cuotas con primer cierre posterior a la compra. El disponible debe quedar S/ 3,800, el gasto del mes S/ 1,200 y el calendario debe contener seis importes de S/ 200.
+2. Después del primer cierre, registra el estado de cuenta emitido por el banco de S/ 200 y mínimo S/ 50. Deuda facturada estimada S/ 200 y por facturar S/ 1,000 (si no hay otros gastos o abonos).
+3. Registra el pago de S/ 200 desde una cuenta propia mediante Gestión → Transferencia o pago de tarjeta, con fecha posterior al cierre. Debe disminuir la deuda total a S/ 1,000 y el pendiente facturado a cero, sin crear otro gasto.
+4. Registra una comisión de S/ 10; la deuda debe aumentar S/ 10. Revisa el historial y dashboard; editar/eliminar el plan desde Tarjetas debe ajustar el gasto y la línea una sola vez.
+5. Revisa con un copropietario que la compra y el estado son consultables pero no editables. Ejecuta `supabase/tests/tarjetas_avanzadas.sql` solo en una base de pruebas aislada.

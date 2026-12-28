@@ -68,6 +68,7 @@ export type Movimiento = {
   affects_balance: boolean;
   transfer_id?: string;
   adjustment_id?: string;
+  installment_plan_id?: string;
 };
 
 export function fechaEnLima(fecha: Date) {
