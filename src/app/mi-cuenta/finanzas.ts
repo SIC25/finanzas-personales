@@ -66,6 +66,10 @@ export type Movimiento = {
   occurred_on: string;
   description: string | null;
   affects_balance: boolean;
+  debt_id?: string | null;
+  debt_component?: "origin" | "recognition" | "settlement";
+  debt_reserved_cents?: number;
+  metric_amount_cents?: number;
   loan_id?: string | null;
   loan_component?: "disbursement" | "principal" | "interest";
   transfer_id?: string;
@@ -187,8 +191,9 @@ export function archivadaAlCorte(cuenta: Cuenta, corte: string) {
 }
 
 /** Movimientos que representan resultado financiero, no traspasos de capital. */
+export function importeResultado(m: Movimiento) { return m.metric_amount_cents ?? m.amount_cents; }
 export function esMovimientoDeResultado(m: Movimiento) {
-  return !m.transfer_id && !m.adjustment_id && (!m.loan_component || m.loan_component === "interest");
+  return !m.transfer_id && !m.adjustment_id && (!m.loan_component || m.loan_component === "interest") && (!m.debt_component || m.debt_component === "recognition") && importeResultado(m)>0;
 }
 
 export function resumenMensual(
@@ -231,11 +236,11 @@ export function resumenMensual(
         movimiento.occurred_on > hoy) continue;
       if (movimiento.affects_balance === false) tieneHistoricos = true;
       if (movimiento.movement_type === "income") {
-        ingresos += movimiento.amount_cents;
+        ingresos += importeResultado(movimiento);
       } else {
-        gastos += movimiento.amount_cents;
+        gastos += importeResultado(movimiento);
         gastosCategoria.set(movimiento.category_id,
-          (gastosCategoria.get(movimiento.category_id) ?? 0) + movimiento.amount_cents);
+          (gastosCategoria.get(movimiento.category_id) ?? 0) + importeResultado(movimiento));
       }
     }
 

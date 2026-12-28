@@ -7,6 +7,7 @@ import { gastoPresupuesto, siguienteDia, type Planificacion } from "./gestion-mo
 import { detalleTarjeta, type CompraCuotas, type EstadoCuentaTarjeta } from "./tarjetas-modelo";
 import { EstadoCredito } from "./estado-credito";
 import { EstadoFacturacion } from "./estado-facturacion";
+import type { Deuda, AbonoDeuda } from "./deudas-modelo";
 import type { Pago, Prestamo } from "./prestamos-modelo";
 const verde="#087f5b", rojo="#bd3944";
 const colores=[verde,"#2877a1","#d49a30","#7d559c","#4aa7a1","#b85c3d","#7d913b","#657286"];
@@ -42,7 +43,7 @@ export function AnalisisFlujos(p:Base&{tipo:"income"|"expense"}){
  const presupuestos=plan?.budgets.filter(b=>b.month.slice(0,7)===corte.slice(0,7)&&cuentas.some(c=>c.id===b.account_id&&c.currency===moneda))??[];
  return <div className="space-y-4">
  <Indicadores datos={[{titulo:nombre+" del mes",valor:dinero(a.total,moneda)},{titulo:"Movimientos registrados",valor:String(a.cantidad)},{titulo:"Periodo anterior comparable",valor:dinero(a.totalAnterior,moneda)},{titulo:"Variación frente al anterior",valor:cambio===null?"—":(cambio>0?"+":"")+cambio.toFixed(1)+"%",negativo:cambio!==null&&(gasto?cambio>0:cambio<0)}]}/>
- {a.historicos>0&&<p className="text-xs text-slate-600">{dinero(a.historicos,moneda)} corresponden a registros históricos sin impacto en saldo.</p>}
+ {a.historicos>0&&<p className="text-xs text-slate-600">{dinero(a.historicos,moneda)} corresponden a registros sin impacto en saldo.</p>}
  <div className="grid gap-4 xl:grid-cols-2">
  <Panel titulo={gasto?"Distribución de gastos por categoría":"Ingresos por fuente"} subtitulo="Importes del periodo seleccionado, incluidos movimientos históricos."><Categorias filas={a.porCategoria} moneda={moneda}/></Panel>
  <Panel titulo={`Evolución de ${nombre.toLowerCase()} mensuales`} subtitulo="Seis meses hasta el periodo elegido."><GraficoTemporal titulo={nombre+" mensuales"} meses={tendencia.map(t=>t.mes)} moneda={moneda} tipo="linea" series={[{nombre,color,valores:tendencia.map(t=>gasto?t.gastos:t.ingresos)}]}/></Panel>
@@ -59,9 +60,9 @@ export function AnalisisFlujos(p:Base&{tipo:"income"|"expense"}){
  </div></div>;
 }
 
-export function AnalisisAhorro(p:Base&{prestamos:Prestamo[];pagos:Pago[]}){
- const {cuentas,movimientos,categorias,moneda,corte,incluirArchivada,plan,prestamos,pagos}=p;
- const datos=tendenciaPatrimonio(cuentas,movimientos,categorias,moneda,corte,incluirArchivada,prestamos,pagos,12);
+export function AnalisisAhorro(p:Base&{prestamos:Prestamo[];pagos:Pago[];deudas?:Deuda[];abonos?:AbonoDeuda[]}){
+ const {cuentas,movimientos,categorias,moneda,corte,incluirArchivada,plan,prestamos,pagos,deudas=[],abonos=[]}=p;
+ const datos=tendenciaPatrimonio(cuentas,movimientos,categorias,moneda,corte,incluirArchivada,prestamos,pagos,12,deudas,abonos);
  const actual=datos.at(-1)!;const meses=datos.map(d=>d.mes);
  const maxTasa=Math.max(1,...datos.map(d=>Math.abs(d.tasa??0)));
  const metas=plan?.savings_goals.filter(g=>cuentas.some(c=>c.id===g.account_id&&c.currency===moneda))??[];
@@ -75,7 +76,7 @@ export function AnalisisAhorro(p:Base&{prestamos:Prestamo[];pagos:Pago[]}){
  <Panel titulo="Metas de ahorro" subtitulo="Progreso manual registrado actualmente; no es un saldo histórico ni un movimiento de dinero.">
  {metas.length===0?<Vacio>No hay metas para estas cuentas.</Vacio>:<ul className="space-y-3">{metas.map(g=><li key={g.id}><div className="flex justify-between gap-2 text-sm"><strong>{g.name}</strong><span>{(g.saved_cents/g.target_cents*100).toFixed(1)}%</span></div><p className="text-xs text-slate-600">{cuentas.find(c=>c.id===g.account_id)?.name} · {dinero(g.saved_cents,moneda)} / {dinero(g.target_cents,moneda)}{g.target_date?" · "+g.target_date:""}</p><div className="mt-1 h-2 overflow-hidden rounded-full bg-emerald-100"><div className="h-full rounded-full bg-emerald-700" style={{width:`${Math.min(100,g.saved_cents/g.target_cents*100)}%`}}/></div></li>)}</ul>}<Link href="/mi-cuenta/gestion" className="mt-3 inline-block text-xs font-semibold text-emerald-800 underline">Gestionar metas</Link>
  </Panel>
- <Panel titulo="Evolución del patrimonio" subtitulo="Últimos doce meses; efectivo menos deuda de tarjeta más saldo a favor y capital pendiente de préstamos, sin metas ni intereses futuros." ancho><GraficoTemporal titulo="Patrimonio registrado" meses={meses} moneda={moneda} tipo="linea" series={[{nombre:"Patrimonio",color:verde,valores:datos.map(d=>d.patrimonio)}]}/></Panel>
+ <Panel titulo="Evolución del patrimonio" subtitulo="Últimos doce meses; efectivo menos deuda de tarjeta más saldo a favor y capital pendiente de préstamos y deudas por cobrar menos deudas por pagar, sin metas ni intereses futuros." ancho><GraficoTemporal titulo="Patrimonio registrado" meses={meses} moneda={moneda} tipo="linea" series={[{nombre:"Patrimonio",color:verde,valores:datos.map(d=>d.patrimonio)}]}/></Panel>
  </div></div>;
 }
 

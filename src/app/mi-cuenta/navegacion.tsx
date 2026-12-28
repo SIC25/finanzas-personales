@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, LayoutDashboard, UserRound, Wallet, CalendarRange, CreditCard, HandCoins } from "lucide-react";
+import { ArrowLeftRight, LayoutDashboard, UserRound, Wallet, CalendarRange, CreditCard, HandCoins, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -11,6 +11,7 @@ const enlaces = [
   { href: "/mi-cuenta/gestion", label: "Gestión", Icono: CalendarRange },
   { href: "/mi-cuenta/tarjetas", label: "Tarjetas", Icono: CreditCard },
   { href: "/mi-cuenta/prestamos", label: "Préstamos", Icono: HandCoins },
+  { href: "/mi-cuenta/deudas", label: "Deudas", Icono: ReceiptText },
   { href: "/mi-cuenta/perfil", label: "Perfil", Icono: UserRound },
 ];
 
