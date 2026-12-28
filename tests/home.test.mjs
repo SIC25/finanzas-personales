@@ -113,3 +113,30 @@ test("el retorno de Google sin código vuelve al login con un error", async () =
   assert.equal(destination.searchParams.get("estado"), "google-error");
   await response.body?.cancel();
 });
+
+test("la gestión requiere sesión", async () => {
+  const response=await request("/mi-cuenta/gestion",{redirect:"manual"});
+  if([303,307,308].includes(response.status)){
+    assert.equal(new URL(response.headers.get("location"),baseUrl).pathname,"/acceso");await response.body?.cancel();
+  }else{
+    assert.equal(response.status,200);
+    assert.match(await response.text(),/NEXT_REDIRECT;[^;]+;\/acceso;|<meta\b[^>]*http-equiv="refresh"[^>]*url=\/acceso[";]/i);
+  }
+});
+
+test("recuperación visible y callback sin código controlado",async()=>{
+  const response=await request("/recuperar");
+  assert.equal(response.status,200);
+  assert.match(await response.text(),/Recuperar acceso/);
+  const callback=await request("/auth/recuperacion",{redirect:"manual"});
+  assert.equal(callback.status,307);
+  const url=new URL(callback.headers.get("location"),baseUrl);
+  assert.equal(url.pathname,"/recuperar");assert.equal(url.searchParams.get("estado"),"invalido");
+  await callback.body?.cancel();
+});
+
+test("el trabajador de recordatorios rechaza solicitudes sin autorización",async()=>{
+  const response=await request("/api/recordatorios");
+  assert.equal(response.status,401);
+  await response.body?.cancel();
+});

@@ -53,6 +53,8 @@ export type Categoria = {
   id: number;
   movement_type: "income" | "expense";
   name: string;
+  account_id?: string | null;
+  archived_at?: string | null;
 };
 
 export type Movimiento = {
@@ -64,6 +66,8 @@ export type Movimiento = {
   occurred_on: string;
   description: string | null;
   affects_balance: boolean;
+  transfer_id?: string;
+  adjustment_id?: string;
 };
 
 export function fechaEnLima(fecha: Date) {
@@ -214,7 +218,7 @@ export function resumenMensual(
     }
 
     for (const movimiento of movimientos) {
-      if (porCuenta.get(movimiento.account_id)?.currency !== moneda ||
+      if (movimiento.transfer_id || movimiento.adjustment_id || porCuenta.get(movimiento.account_id)?.currency !== moneda ||
         !movimiento.occurred_on.startsWith(hoy.slice(0, 7)) ||
         movimiento.occurred_on > hoy) continue;
       if (movimiento.affects_balance === false) tieneHistoricos = true;

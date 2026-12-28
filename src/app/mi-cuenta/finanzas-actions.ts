@@ -111,6 +111,7 @@ export async function eliminarCuenta(id: string) {
     .select("id")
     .maybeSingle();
 
+  if (error?.code === "23503") return "La cuenta tiene transferencias vinculadas. Revisa esas operaciones antes de eliminarla.";
   return error || !data
     ? "No se pudo eliminar la cuenta."
     : actualizar();

@@ -117,6 +117,7 @@ export function AccessForm({
           {registro && <p className="mt-2 text-sm text-[#3d554a]">Usa al menos 8 caracteres.</p>}
         </div>
 
+        {!registro && <Link href="/recuperar" className="text-sm font-semibold text-emerald-800 underline">¿Olvidaste tu contraseña?</Link>}
         <BotonCorreo registro={registro} />
       </form>
 

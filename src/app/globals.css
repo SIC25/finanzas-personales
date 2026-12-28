@@ -4,3 +4,15 @@ body {
   background: #f2f7f5;
   color: #132d29;
 }
+
+
+@media print {
+  body { background: white !important; }
+  body:has(#reporte-financiero) aside,
+  body:has(#reporte-financiero) nav,
+  body:has(#reporte-financiero) main > div > header { display: none !important; }
+  body:has(#reporte-financiero) div:has(> aside + main) { display: block !important; }
+  body:has(#reporte-financiero) main { display: block !important; width: 100% !important; max-width: none !important; padding: 0 !important; }
+  #reporte-financiero section { break-inside: avoid; border: 0; }
+  #reporte-financiero { print-color-adjust: exact; }
+}
