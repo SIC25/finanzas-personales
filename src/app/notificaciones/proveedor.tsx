@@ -72,7 +72,7 @@ export function ProveedorNotificaciones({children}:{children:ReactNode}){
   useEffect(()=>{
     // El diálogo nativo está en la capa superior del navegador; la notificación debe
     // estar dentro de él mientras esté abierto para ser legible y operable.
-    const observer=new MutationObserver(()=>setDialogo(document.querySelector<HTMLDialogElement>("dialog[open]")));
+    const observer=new MutationObserver(()=>setDialogo(Array.from(document.querySelectorAll<HTMLDialogElement>("dialog[open]")).at(-1)??null));
     observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["open"]});
     return ()=>observer.disconnect();
   },[]);

@@ -1,20 +1,14 @@
-import { LogOut, Pencil, UserRound } from "lucide-react";
+import { LogOut, UserRound } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { createSupabaseClient } from "../../../lib/supabase/server";
 import { cerrarSesion } from "../../acceso/actions";
-import { guardarPerfil } from "./actions";
-
-const ruta = "/mi-cuenta/perfil";
+import { EditarPerfil } from "./formulario";
 
 const secundario =
   "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-emerald-800 px-4 font-semibold text-emerald-900 hover:bg-emerald-50 sm:w-auto";
-
-const campo =
-  "mt-2 min-h-11 w-full rounded-xl border border-emerald-900/25 bg-white px-3 text-base read-only:bg-slate-100";
 
 type Params = Promise<{
   modo?: string | string[];
@@ -64,7 +58,7 @@ async function Perfil({ searchParams }: { searchParams: Params }) {
   return (
     <div className="max-w-4xl space-y-5">
       <h1 className="text-3xl font-bold tracking-tight">
-        {editando ? "Editar perfil" : "Perfil"}
+        Perfil
       </h1>
 
       <section
@@ -96,70 +90,9 @@ async function Perfil({ searchParams }: { searchParams: Params }) {
             )}
           </div>
 
-          {!editando && (
-            <Link href={`${ruta}?modo=editar`} className={secundario}>
-              <Pencil aria-hidden="true" className="size-4" />
-              Editar perfil
-            </Link>
-          )}
+          <EditarPerfil nombre={nombre} correo={correo} telefono={telefono} alternativo={alternativo} inicialmenteAbierto={editando}/>
         </header>
 
-        {editando ? (
-          <form action={guardarPerfil} className="grid gap-4 sm:grid-cols-2">
-            <label className="text-sm font-medium">
-              Nombre
-              <input
-                name="nombre"
-                autoComplete="name"
-                defaultValue={nombre}
-                maxLength={100}
-                className={campo}
-              />
-            </label>
-
-            <label className="text-sm font-medium">
-              Correo de acceso
-              <input type="email" value={correo} readOnly className={campo} />
-            </label>
-
-            <label className="text-sm font-medium">
-              Número de teléfono
-              <input
-                name="telefono"
-                type="tel"
-                autoComplete="tel"
-                defaultValue={telefono}
-                maxLength={25}
-                className={campo}
-              />
-            </label>
-
-            <label className="text-sm font-medium">
-              Correo de recuperación
-              <input
-                name="correoAlternativo"
-                type="email"
-                defaultValue={alternativo}
-                maxLength={254}
-                aria-describedby="ayuda-recuperacion"
-                className={campo}
-              />
-              <span id="ayuda-recuperacion" className="mt-2 block font-normal text-slate-600">
-                Se guarda como contacto alternativo. La recuperación aún no está habilitada.
-              </span>
-            </label>
-
-            <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row">
-              <button
-                type="submit"
-                className="min-h-11 rounded-xl bg-emerald-800 px-4 font-semibold text-white hover:bg-emerald-900"
-              >
-                Guardar cambios
-              </button>
-              <Link href={ruta} className={secundario}>Cancelar</Link>
-            </div>
-          </form>
-        ) : (
           <dl className="divide-y divide-emerald-900/10 rounded-xl border border-emerald-900/10">
             {[
               ["Correo de acceso", correo],
@@ -175,17 +108,14 @@ async function Perfil({ searchParams }: { searchParams: Params }) {
               </div>
             ))}
           </dl>
-        )}
       </section>
 
-      {!editando && (
         <form action={cerrarSesion}>
           <button type="submit" className={secundario}>
             <LogOut aria-hidden="true" className="size-4" />
             Cerrar sesión
           </button>
         </form>
-      )}
     </div>
   );
 }

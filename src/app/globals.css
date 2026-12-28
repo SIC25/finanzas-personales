@@ -45,3 +45,55 @@ body {
   .toast-finanzas[data-saliendo="true"] { opacity:0; }
 }
 @media print { .toast-viewport { display:none !important; } }
+
+/* Formularios flotantes: identidad esmeralda, superficies blancas y fondo gris neutro. */
+.modal-finanzas { color-scheme: light; position: fixed; inset: 0; margin: auto; padding: 0; width: min(36rem, calc(100vw - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); border: 1px solid #e1e5e3; border-radius: 1rem; background: #fff; color: #142722; box-shadow: 0 24px 75px #14191e45, 0 4px 12px #14191e16; overflow: visible; }
+.modal-finanzas[data-amplio="true"] { width: min(56rem, calc(100vw - 2rem)); }
+.modal-finanzas[data-peligro="true"] { width: min(30rem, calc(100vw - 2rem)); }
+.modal-finanzas::backdrop { background: rgba(26,31,36,.48); backdrop-filter: blur(1.5px); }
+.modal-finanzas[open] { animation: modal-finanzas-entrar .23s cubic-bezier(.2,.75,.2,1); }
+@keyframes modal-finanzas-entrar { from { opacity:0; transform:translateY(12px) scale(.99); } to { opacity:1; transform:translateY(0) scale(1); } }
+body:has(.modal-finanzas[open]) { overflow: hidden; }
+.modal-contenedor { display:flex; flex-direction:column; max-height:calc(100dvh - 2rem); min-width:0; overflow:hidden; border-radius:inherit; }
+.modal-encabezado { flex:none; display:flex; align-items:flex-start; gap:.8rem; padding:1.25rem 1.5rem 1rem; border-bottom:1px solid #e8ebe9; background:white; }
+.modal-icono { flex:none; display:grid; place-items:center; width:2.65rem; height:2.65rem; border-radius:.7rem; color:#08775b; background:#ecf7f1; }
+.modal-finanzas[data-peligro="true"] .modal-icono { color:#b91c1c; background:#fef2f2; }
+.modal-titulos { flex:1; min-width:0; }
+.modal-titulos h2 { margin:0; color:#142722; font-size:1.25rem; font-weight:700; line-height:1.3; letter-spacing:-.015em; }
+.modal-titulos p { margin:.25rem 0 0; font-size:.82rem; color:#64706c; overflow-wrap:anywhere; }
+.modal-cerrar { display:grid; place-items:center; flex:none; width:2.25rem; height:2.25rem; border:1px solid #e1e5e3; border-radius:.5rem; color:#52605a; cursor:pointer; }
+.modal-cerrar:hover { background:#f5f7f6; }
+.modal-cuerpo { min-width:0; overflow-y:auto; overscroll-behavior:contain; padding:1.25rem 1.5rem; background:white; border:0; margin:0; }
+.modal-cuerpo :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),select,textarea):not([aria-invalid="true"]) { border-color:#d5dcd8; background:white; color:#23332d; }
+.modal-cuerpo :is(input,select,textarea):focus-visible { outline:2px solid #8ac4ac; outline-offset:1px; border-color:#08775b; }
+.modal-cuerpo :is(input,select,textarea):disabled { opacity:.65; }
+.modal-cuerpo input[readonly] { background:#f4f5f5; }
+.modal-resumen { padding:.8rem 1rem; background:#f7f8f8; border:1px solid #e3e7e5; border-radius:.65rem; font-size:.875rem; }
+.modal-alerta { padding:.8rem 1rem; background:#fff5f5; border:1px solid #f5d4d4; color:#a52626; border-radius:.65rem; font-size:.875rem; overflow-wrap:anywhere; }
+.modal-acciones { display:flex; gap:.6rem; flex-wrap:wrap; align-items:center; justify-content:flex-end; margin-top:1rem; }
+.modal-primario,.modal-secundario,.modal-peligro { display:inline-flex; align-items:center; justify-content:center; gap:.4rem; min-height:2.75rem; padding:.55rem 1rem; border:1px solid transparent; border-radius:.55rem; font-weight:600; font-size:.875rem; cursor:pointer; }
+.modal-primario { background:#08775b; color:#fff; }
+.modal-primario:hover { background:#065c46; }
+.modal-secundario { background:white; color:#34453e; border-color:#dce2df; }
+.modal-secundario:hover { background:#f6f7f7; }
+.modal-peligro { background:#b91c1c; color:white; }
+.modal-peligro:hover { background:#991b1b; }
+.modal-finanzas button:disabled { opacity:.5; cursor:not-allowed; }
+.modal-finanzas button:focus-visible { outline:2px solid #08775b; outline-offset:2px; }
+.modal-descartar { flex:none; padding:.8rem 1.5rem; background:#fff8eb; color:#854d0e; border-bottom:1px solid #fde5b3; font-size:.875rem; }
+.modal-descartar .modal-acciones { margin-top:.4rem; }
+.modal-pasos { display:flex; flex-wrap:wrap; gap:.6rem; padding-bottom:.8rem; border-bottom:1px solid #e3e7e5; }
+.modal-pasos span { display:inline-flex; align-items:center; gap:.35rem; font-size:.8rem; color:#64706c; }
+.modal-pasos b { display:grid; place-items:center; width:1.5rem; height:1.5rem; border-radius:50%; background:#f1f3f3; }
+.modal-pasos [aria-current="step"] { color:#075c46; font-weight:650; }
+.modal-pasos [aria-current="step"] b { background:#08775b; color:white; }
+@media (max-width:639px) {
+ .modal-finanzas,.modal-finanzas[data-amplio="true"],.modal-finanzas[data-peligro="true"] { inset:auto 0 0; margin:0; width:100%; max-height:calc(100dvh - 1rem); border-radius:1rem 1rem 0 0; }
+ .modal-contenedor { max-height:calc(100dvh - 1rem); }
+ .modal-encabezado,.modal-cuerpo,.modal-descartar { padding-left:1rem; padding-right:1rem; }
+ .modal-cuerpo { padding-bottom:calc(1rem + env(safe-area-inset-bottom)); }
+ .modal-acciones>button { flex:1; }
+}
+@media(prefers-reduced-motion:reduce){.modal-finanzas[open]{animation:none}}
+@media print{.modal-finanzas{display:none!important}}
+.modal-finanzas [hidden] { display: none !important; }

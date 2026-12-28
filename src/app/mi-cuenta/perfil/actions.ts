@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { createSupabaseClient } from "../../../lib/supabase/server";
 
 const ruta = "/mi-cuenta/perfil";
@@ -18,7 +17,7 @@ export async function guardarPerfil(formData: FormData) {
     error: sesionError,
   } = await supabase.auth.getUser();
 
-  if (sesionError || !user) redirect("/acceso");
+  if (sesionError || !user) return "Inicia sesión nuevamente.";
 
   const nombre = campo(formData, "nombre");
   const telefono = campo(formData, "telefono");
@@ -26,7 +25,7 @@ export async function guardarPerfil(formData: FormData) {
   const digitos = telefono.replace(/\D/g, "").length;
 
   if (nombre.length > 100) {
-    redirect(`${ruta}?modo=editar&estado=nombre`);
+    return "El nombre debe tener como máximo 100 caracteres.";
   }
 
   if (
@@ -36,7 +35,7 @@ export async function guardarPerfil(formData: FormData) {
       digitos < 7 ||
       digitos > 15)
   ) {
-    redirect(`${ruta}?modo=editar&estado=telefono`);
+    return "Revisa el número de teléfono.";
   }
 
   if (
@@ -45,7 +44,7 @@ export async function guardarPerfil(formData: FormData) {
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correoAlternativo) ||
       correoAlternativo === user.email?.toLowerCase())
   ) {
-    redirect(`${ruta}?modo=editar&estado=correo`);
+    return "Ingresa un correo alternativo válido y diferente del de acceso.";
   }
 
   const { error } = await supabase.auth.updateUser({
@@ -56,8 +55,8 @@ export async function guardarPerfil(formData: FormData) {
     },
   });
 
-  if (error) redirect(`${ruta}?modo=editar&estado=error`);
+  if (error) return "No se pudo actualizar el perfil.";
 
   revalidatePath(ruta);
-  redirect(`${ruta}?estado=guardado`);
+  return "";
 }
