@@ -162,3 +162,15 @@ Aplica `supabase/migrations/20261227000600_prestamos_otorgados.sql` después de 
 El administrador puede registrar pagos parciales y adelantados (interés primero y capital después, por orden de cuota), elegir si afectan al saldo, modificar condiciones antes de recibir pagos, actualizar notas, reprogramar fechas, revertir el último pago y anular registros erróneos sin pagos. El interés pactado no se recalcula automáticamente al adelantar cuotas. No se genera mora ni se crean cobros automáticos. Los miembros de cuentas compartidas pueden consultar, sin modificar el préstamo ni conocer la cuenta de destino si no tienen acceso a ella. Las cuentas con préstamos vinculados no se pueden eliminar; pueden archivarse.
 
 Prueba sugerida: registra S/ 2,000 en 4 cuotas de S/ 550, el capital por cobrar será S/ 2,000 y los intereses pactados S/ 200. Cobra S/ 550: deben quedar S/ 1,500 de capital, S/ 150 de interés pendiente y S/ 50 de ingreso. Verifica el saldo de la cuenta de origen y de destino, el modo histórico y los permisos de un copropietario. Ejecuta `supabase/tests/prestamos_otorgados.sql` en una base aislada de pruebas.
+
+### Gráficos del resumen financiero
+
+El dashboard incluye filtros por cuenta, moneda (PEN, USD o EUR) y periodo. Por cada grupo de cuentas y moneda muestra:
+
+- Ingresos frente a gastos de los seis meses terminados en el periodo elegido: los registros históricos cuentan para métricas; transferencias, ajustes y capital de préstamos no son ingresos/gastos.
+- Evolución del saldo disponible en los mismos seis meses, calculado al cierre (o hasta la fecha de corte). Excluye las tarjetas de crédito y los movimientos sin efecto en saldo.
+- Distribución de saldos positivos por cuenta al corte. Los saldos negativos aparecen aparte y no distorsionan el gráfico circular. Se agrupan las cuentas restantes cuando hay más de ocho, con detalle desplegable.
+- Capital de préstamos otorgados: recuperado, pendiente no vencido y vencido, sin contar el interés como capital.
+- Proyección de cobros: capital e interés pendiente del mes del corte y los seis meses siguientes; vencidos y cuotas posteriores se muestran por separado. Los cortes históricos aplican los cobros registrados hasta esa fecha al cronograma vigente, no a una versión histórica de las fechas renegociadas.
+
+Los gráficos usan los datos ya autorizados por Supabase y presentan valores exactos desplegables. No requieren instalar paquetes ni aplicar otra migración; los dos gráficos de préstamos utilizan la migración de préstamos otorgados existente.
