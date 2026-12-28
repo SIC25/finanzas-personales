@@ -1,5 +1,10 @@
 "use client";
 
+import { AbrirModal, CancelarModal, ConfirmarOperacion } from "../componentes/modal";
+
+import { useNotificaciones } from "../../notificaciones/proveedor";
+import { avisoTarjeta, errorAviso, resultadoAviso } from "../../notificaciones/modelo";
+
 import Link from "next/link";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { centimos, dinero, type Categoria, type Cuenta, type Movimiento } from "../finanzas";
@@ -21,28 +26,27 @@ function MarcaSaldo({inicial=true}:{inicial?:boolean}){
   const [afecta,setAfecta]=useState(inicial);
   return <div><input type="hidden" name="afectaSaldo" value={afecta?"true":"false"}/><label className="flex items-start gap-2 text-sm"><input className="mt-0.5 size-5 accent-emerald-800" type="checkbox" checked={afecta} onChange={e=>setAfecta(e.target.checked)}/><span><strong>Afectar saldo y crédito disponible</strong><span className="block text-xs text-slate-600">{afecta?"Registra un nuevo cargo real.":"Solo registro histórico; el cargo ya está contabilizado en el saldo."}</span></span></label></div>;
 }
-function Formulario({op,cuenta,id,children,etiqueta="Guardar",alGuardar}:{op:string;cuenta:string;id?:string;children:ReactNode;etiqueta?:string;alGuardar?:()=>void}){
-  const [ocupado,setOcupado]=useState(false),[mensaje,setMensaje]=useState("");
+function Formulario({op,cuenta,id,children,etiqueta="Guardar",alGuardar,editarEstado=false,alAbrir}:{op:string;cuenta:string;id?:string;children:ReactNode;etiqueta?:string;alGuardar?:()=>void;editarEstado?:boolean;alAbrir?:()=>void}){
+  const [ocupado,setOcupado]=useState(false);const {avisar}=useNotificaciones();
   const solicitud=useRef<string|null>(null);
   const [revision,setRevision]=useState(0);
-  async function enviar(e:FormEvent<HTMLFormElement>){
-    e.preventDefault();if(ocupado)return;setOcupado(true);setMensaje("");
+  async function enviar(e:FormEvent<HTMLFormElement>,cerrar:()=>void){
+    e.preventDefault();if(ocupado)return;setOcupado(true);
     const form=e.currentTarget;const f=new FormData(form);
     if(op==="compra"){if(!id){solicitud.current??=crypto.randomUUID();f.set("id",solicitud.current);}f.set("editar",id?"true":"false");}
-    try{const r=await gestionarTarjeta(f);setMensaje(r||"Guardado.");if(!r&&!id){solicitud.current=null;setRevision(v=>v+1);alGuardar?.();}}
-    catch{setMensaje("No se pudo completar la operación.");}finally{setOcupado(false);}
+    try{const r=await gestionarTarjeta(f);avisar(resultadoAviso(r,avisoTarjeta(f,editarEstado)));if(!r){solicitud.current=null;setRevision(v=>v+1);alGuardar?.();cerrar();}}
+    catch{avisar(errorAviso("No se pudo completar la operación."));}finally{setOcupado(false);}
   }
-  return <form onSubmit={enviar} className="space-y-3"><input type="hidden" name="op" value={op}/><input type="hidden" name="cuenta" value={cuenta}/>{id&&<input type="hidden" name="id" value={id}/>}
-    <fieldset key={revision} disabled={ocupado} className="space-y-3">{children}<button className={boton}>{ocupado?"Guardando…":etiqueta}</button></fieldset>{mensaje&&<p className="text-sm" role="status">{mensaje}</p>}
-  </form>;
+  return <AbrirModal titulo={etiqueta} ocupado={ocupado} alAbrir={alAbrir}>{cerrar=><form onSubmit={e=>enviar(e,cerrar)} className="space-y-3"><input type="hidden" name="op" value={op}/><input type="hidden" name="cuenta" value={cuenta}/>{id&&<input type="hidden" name="id" value={id}/>}
+    <fieldset key={revision} disabled={ocupado} className="space-y-3">{children}<div className="modal-acciones"><CancelarModal/><button className={boton}>{ocupado?"Guardando…":etiqueta}</button></div></fieldset>
+  </form>}</AbrirModal>;
 }
 function Eliminar({op,cuenta,id}:{op:"eliminar-compra"|"eliminar-estado";cuenta:string;id:string}){
-  const [ocupado,setOcupado]=useState(false),[mensaje,setMensaje]=useState("");
-  return <div><button className="text-sm font-semibold text-red-700 disabled:opacity-50" type="button" disabled={ocupado} onClick={async()=>{
-    if(!window.confirm(op==="eliminar-compra"?"¿Eliminar la compra, el calendario y su impacto en saldo y métricas?":"¿Eliminar este estado de cuenta? No modifica el saldo."))return;
+  const [ocupado,setOcupado]=useState(false);const {avisar}=useNotificaciones();
+  return <ConfirmarOperacion titulo={op==="eliminar-compra"?"¿Eliminar compra?":"¿Eliminar estado de cuenta?"} detalle={op==="eliminar-compra"?"Se eliminará la compra, el calendario y su impacto en saldo y métricas.":"Se eliminará el estado de cuenta. No modifica el saldo."} etiqueta="Eliminar" clase="text-sm font-semibold text-red-700" ocupado={ocupado} confirmar={async cerrar=>{
     setOcupado(true);const f=new FormData();f.set("op",op);f.set("cuenta",cuenta);f.set("id",id);
-    try{setMensaje(await gestionarTarjeta(f)||"Eliminado.");}catch{setMensaje("No se pudo eliminar.");}finally{setOcupado(false);}
-  }}>Eliminar</button>{mensaje&&<p role="status" className="text-xs">{mensaje}</p>}</div>;
+    try{const r=await gestionarTarjeta(f);avisar(resultadoAviso(r,avisoTarjeta(f)));if(!r)cerrar();}catch{avisar(errorAviso("No se pudo eliminar."));}finally{setOcupado(false);}
+  }}/>;
 }
 function CompraForm({cuenta,cats,hoy,ciclo,plan,movimiento}:{cuenta:Cuenta;cats:Categoria[];hoy:string;ciclo?:Ciclo;plan?:CompraCuotas;movimiento?:Movimiento}){
   const diaDefault=ciclo?.closing_day??Number(hoy.slice(8));
@@ -53,7 +57,7 @@ function CompraForm({cuenta,cats,hoy,ciclo,plan,movimiento}:{cuenta:Cuenta;cats:
   const [cierre,setCierre]=useState(plan?.first_closing_on??siguienteDia(hoy,diaDefault));
   const cuotas=generarCuotas(centimos(total)??0,Number(cantidad),cierre,Number(dia));
   return <div className="space-y-3">
-    <Formulario op="compra" cuenta={cuenta.id} id={plan?.id} etiqueta={plan?"Actualizar compra":"Registrar compra en cuotas"} alGuardar={()=>{setTotal("");setCantidad("3");setFecha(hoy);setDia(String(diaDefault));setCierre(siguienteDia(hoy,diaDefault));}}>
+    <Formulario op="compra" cuenta={cuenta.id} id={plan?.id} etiqueta={plan?"Actualizar compra":"Registrar compra en cuotas"} alAbrir={()=>{setTotal(movimiento?importe(movimiento.amount_cents):"");setCantidad(String(plan?.installment_count??3));setFecha(movimiento?.occurred_on??hoy);setDia(String(plan?.closing_day??diaDefault));setCierre(plan?.first_closing_on??siguienteDia(hoy,diaDefault));}}>
       <Campo label="Descripción"><Texto valor={movimiento?.description??""}/></Campo>
       <Campo label="Categoría"><select name="categoria" required className={campo} defaultValue={movimiento?.category_id??""}><option value="" disabled>Selecciona</option>{cats.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Campo>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -64,7 +68,7 @@ function CompraForm({cuenta,cats,hoy,ciclo,plan,movimiento}:{cuenta:Cuenta;cats:
         <Campo label="Día de cierre de las siguientes cuotas"><input type="number" min="1" max="31" required name="diaCierre" className={campo} value={dia} onChange={e=>setDia(e.target.value)}/></Campo>
       </div>
       <MarcaSaldo inicial={movimiento?.affects_balance!==false}/>
-      {cuotas.length>0&&<div className="rounded-xl bg-emerald-50 p-3 text-sm space-y-1"><p className="font-semibold">Calendario previsto · {cuotas.length} cuotas</p><p>Primera: {dinero(cuotas[0].importe,cuenta.currency)} · {cuotas[0].cierre}</p><p>Última: {dinero(cuotas.at(-1)!.importe,cuenta.currency)} · {cuotas.at(-1)!.cierre}</p><p className="text-xs text-slate-600">El importe completo se contabiliza una vez; las cuotas posteriores no crean gastos adicionales.</p></div>}
+      {cuotas.length>0&&<div className="modal-resumen space-y-1"><p className="font-semibold">Calendario previsto · {cuotas.length} cuotas</p><p>Primera: {dinero(cuotas[0].importe,cuenta.currency)} · {cuotas[0].cierre}</p><p>Última: {dinero(cuotas.at(-1)!.importe,cuenta.currency)} · {cuotas.at(-1)!.cierre}</p><p className="text-xs text-slate-600">El importe completo se contabiliza una vez; las cuotas posteriores no crean gastos adicionales.</p></div>}
       <p className="text-xs text-slate-600">Usa el importe total de la compra. Los intereses o comisiones cobrados aparte se registran como cargos independientes.</p>
     </Formulario>
   </div>;
@@ -95,7 +99,7 @@ export function TarjetasPanel({cuentas,movimientos,categorias,compras,estados,ci
             {p.movimiento.affects_balance===false&&<p className="text-xs text-amber-900">Compra histórica sin impacto en el saldo.</p>}
             <p className="text-xs text-slate-600">Compra del {p.movimiento.occurred_on}. El calendario no implica que cada cuota ya haya sido pagada.</p>
             <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b"><th className="text-left">Cuota</th><th className="text-left">Cierre previsto</th><th className="text-right">Importe</th></tr></thead><tbody>{p.cuotas.map(c=><tr className="border-b border-emerald-900/10" key={c.numero}><td className="py-2">{c.numero}/{p.installment_count}</td><td>{c.cierre}</td><td className="text-right">{fmt(c.importe)}</td></tr>)}</tbody></table></div>
-            {admin&&<><details><summary className="cursor-pointer text-sm font-semibold">Editar compra y cuotas</summary><CompraForm key={p.id+"-"+p.movimiento.amount_cents+"-"+p.installment_count} cuenta={cuenta} cats={cats} hoy={hoy} ciclo={ciclo} plan={p} movimiento={p.movimiento}/></details><Eliminar cuenta={cuenta.id} id={p.id} op="eliminar-compra"/></>}
+            {admin&&<><CompraForm key={p.id+"-"+p.movimiento.amount_cents+"-"+p.installment_count} cuenta={cuenta} cats={cats} hoy={hoy} ciclo={ciclo} plan={p} movimiento={p.movimiento}/><Eliminar cuenta={cuenta.id} id={p.id} op="eliminar-compra"/></>}
           </details>)}
         </Caja>
         <Caja titulo="Estados de cuenta">
@@ -107,7 +111,7 @@ export function TarjetasPanel({cuentas,movimientos,categorias,compras,estados,ci
           </Formulario>}
           {historiales.length===0&&<p className="text-sm text-slate-600">Sin estados de cuenta registrados.</p>}
           {historiales.map(e=><div key={e.id} className="space-y-2 border-t border-emerald-900/10 pt-3"><p className="font-semibold">Cierre {e.closed_on}</p><p className="text-sm">Total: {fmt(e.total_due_cents)} · Mínimo: {fmt(e.minimum_due_cents)} · Vence: {e.due_on}</p>
-            {admin&&<><details><summary className="cursor-pointer text-sm font-semibold">Actualizar importes</summary><Formulario op="estado" cuenta={cuenta.id}><input type="hidden" name="fecha" value={e.closed_on}/><Campo label="Vencimiento"><Fecha name="vencimiento" valor={e.due_on}/></Campo><Campo label="Pago total"><Monto name="importe" valor={importe(e.total_due_cents)}/></Campo><Campo label="Pago mínimo"><Monto name="minimo" valor={importe(e.minimum_due_cents)}/></Campo></Formulario></details><Eliminar op="eliminar-estado" cuenta={cuenta.id} id={e.id}/></>}
+            {admin&&<><Formulario etiqueta="Actualizar importes" op="estado" cuenta={cuenta.id} editarEstado><input type="hidden" name="fecha" value={e.closed_on}/><Campo label="Vencimiento"><Fecha name="vencimiento" valor={e.due_on}/></Campo><Campo label="Pago total"><Monto name="importe" valor={importe(e.total_due_cents)}/></Campo><Campo label="Pago mínimo"><Monto name="minimo" valor={importe(e.minimum_due_cents)}/></Campo></Formulario><Eliminar op="eliminar-estado" cuenta={cuenta.id} id={e.id}/></>}
           </div>)}
         </Caja>
         <Caja titulo="Próximas cuotas">

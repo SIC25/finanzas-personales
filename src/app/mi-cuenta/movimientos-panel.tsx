@@ -1,5 +1,10 @@
 "use client";
 
+import { ModalOperacion, CancelarModal } from "./componentes/modal";
+
+import { useNotificaciones } from "../notificaciones/proveedor";
+import { avisoMovimiento, exito, errorAviso, resultadoAviso } from "../notificaciones/modelo";
+
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -10,10 +15,11 @@ import {
 } from "lucide-react";
 
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 import {
   dinero,
+  centimos,
   calcularSaldos,
   hoyEnLima,
   rolesCuenta,
@@ -28,6 +34,7 @@ import {
 } from "./finanzas-actions";
 
 import { EstadoCredito } from "./estado-credito";
+import { cambioMovimiento, saldoTrasMovimiento } from "./componentes/modal-modelo";
 
 const campo =
   "min-h-11 w-full rounded-xl border border-emerald-900/25 bg-white px-3 text-base";
@@ -69,14 +76,13 @@ export function MovimientosPanel({
   const [tipoRegistro, setTipoRegistro] =
     useState<Movimiento["movement_type"] | "">("");
 
-  const [mensaje, setMensaje] = useState("");
+  const { avisar } = useNotificaciones();
 
   const [aEliminar, setAEliminar] =
     useState<Movimiento | null>(null);
 
-  const [errorEliminacion, setErrorEliminacion] = useState("");
 
-  const dialogo = useRef<HTMLDialogElement>(null);
+  const [importeVista,setImporteVista]=useState("");
 
   // Únicamente cuentas activas
 
@@ -134,8 +140,6 @@ export function MovimientosPanel({
 
   function confirmarEliminacion(movimiento: Movimiento) {
     setAEliminar(movimiento);
-    setErrorEliminacion("");
-    dialogo.current?.showModal();
   }
 
   // Eliminar movimiento
@@ -149,13 +153,13 @@ export function MovimientosPanel({
       const error = await eliminarMovimiento(aEliminar.id);
 
       if (error) {
-        setErrorEliminacion(error);
+        avisar(errorAviso(error));
       } else {
-        dialogo.current?.close();
-        setMensaje("Movimiento eliminado.");
+        setAEliminar(null);
+        avisar(exito("Movimiento eliminado"));
       }
     } catch {
-      setErrorEliminacion("No se pudo eliminar el movimiento.");
+      avisar(errorAviso("No se pudo eliminar el movimiento."));
     } finally {
       setOcupado(false);
     }
@@ -181,7 +185,7 @@ export function MovimientosPanel({
         editando?.id
       );
 
-      setMensaje(error || (editando ? "Movimiento actualizado." : "Movimiento registrado."));
+      avisar(resultadoAviso(error, avisoMovimiento(datos,Boolean(editando))));
 
       if (!error) {
         setPeriodo("");
@@ -191,7 +195,7 @@ export function MovimientosPanel({
         setEditando(null);
       }
     } catch {
-      setMensaje("No se pudo guardar el movimiento.");
+      avisar(errorAviso("No se pudo guardar el movimiento."));
     } finally {
       setOcupado(false);
     }
@@ -209,7 +213,7 @@ export function MovimientosPanel({
           Movimientos
         </h1>
 
-        {!fechaInicial && puedeEditar && (
+        {puedeEditar && (
           <button
             type="button"
             disabled={!cuentaActiva}
@@ -218,8 +222,9 @@ export function MovimientosPanel({
               setEditando(null);
               setAfectaSaldo(true);
               setTipoRegistro("");
+              setImporteVista("");
               setFechaInicial(hoyEnLima());
-              setMensaje("");
+
             }}
           >
             <Plus aria-hidden="true" className="size-5" />
@@ -229,7 +234,6 @@ export function MovimientosPanel({
 
       </header>
 
-      {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
 
       {cuentaActiva?.access_role === "reader" && <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">Acceso de solo lectura. Puedes consultar los movimientos de esta cuenta.</p>}
 
@@ -237,16 +241,13 @@ export function MovimientosPanel({
         <EstadoCredito limite={cuentaActiva.credit_limit_cents} saldo={calcularSaldos([cuentaActiva], movimientos, hoy)[cuentaActiva.id]} moneda={cuentaActiva.currency}/>
       )}
 
-      {fechaInicial && cuentaActiva && puedeEditar ? (
+      {fechaInicial && cuentaActiva && puedeEditar && (
+        <ModalOperacion titulo={editando?"Editar movimiento":"Nuevo movimiento"} descripcion={cuentaActiva.name+" · "+moneda} ocupado={ocupado} cerrar={()=>{setFechaInicial("");setEditando(null);}}>
         <form
           method="post"
           onSubmit={registrarMovimiento}
-          className="grid gap-4 rounded-2xl border border-emerald-900/15 bg-white p-5 sm:grid-cols-2"
+          className="grid gap-4 sm:grid-cols-2"
         >
-
-          <p className="text-sm sm:col-span-2">
-            {editando ? "Editar movimiento" : "Registrar movimiento"} · <strong>{cuentaActiva.name}</strong>
-          </p>
 
           <label className="grid gap-1.5 text-sm font-medium">
             Tipo
@@ -277,7 +278,8 @@ export function MovimientosPanel({
 
             <input
               name="importe"
-              defaultValue={editando ? (editando.amount_cents / 100).toFixed(2) : ""}
+              value={importeVista}
+              onChange={e=>setImporteVista(e.target.value)}
               inputMode="decimal"
               pattern="[0-9]{1,9}([.,][0-9]{1,2})?"
               title="Usa un importe con hasta dos decimales."
@@ -339,7 +341,7 @@ export function MovimientosPanel({
           </label>
 
           {esAdministrador && historicosDisponibles && (
-            <div className="rounded-xl border border-emerald-900/15 bg-emerald-50/50 p-4 sm:col-span-2">
+            <div className="modal-resumen sm:col-span-2">
               <input type="hidden" name="afectaSaldo" value={afectaSaldo ? "true" : "false"}/>
               <label className="flex cursor-pointer items-start gap-3">
                 <input type="checkbox" checked={afectaSaldo} onChange={e => setAfectaSaldo(e.target.checked)}
@@ -358,7 +360,8 @@ export function MovimientosPanel({
           )}
           {!esAdministrador && <p className="text-sm text-slate-600 sm:col-span-2">Este movimiento afecta al saldo. Solo el administrador puede registrar movimientos históricos sin impacto.</p>}
 
-          <div className="flex flex-wrap gap-2 sm:col-span-2">
+          {tipoRegistro&&centimos(importeVista)!==null&&importeVista!==""&&(()=>{const actual=calcularSaldos([cuentaActiva],movimientos,hoy)[cuentaActiva.id];const anterior=editando?cambioMovimiento(editando.amount_cents,editando.movement_type,editando.affects_balance!==false):0;const futuro=saldoTrasMovimiento(actual,anterior,centimos(importeVista)??0,tipoRegistro,esAdministrador&&historicosDisponibles?afectaSaldo:true);return <div className="modal-resumen sm:col-span-2 space-y-1"><div className="flex justify-between gap-2"><span>{cuentaActiva.account_type==="credit_card"?"Saldo de tarjeta estimado":"Saldo estimado después"}</span><strong className="text-emerald-800">{dinero(futuro,moneda)}</strong></div><p className="text-xs text-slate-600">Saldo registrado: {dinero(actual,moneda)}. El servidor valida la operación.</p></div>;})()}
+          <div className="modal-acciones sm:col-span-2"><CancelarModal/>
 
             <button
               type="submit"
@@ -368,22 +371,13 @@ export function MovimientosPanel({
               {editando ? "Guardar cambios" : "Guardar movimiento"}
             </button>
 
-            <button
-              type="button"
-              className="min-h-11 cursor-pointer rounded-xl border border-emerald-900/25 px-4"
-              onClick={() => {
-                setFechaInicial("");
-                setEditando(null);
-                setMensaje("");
-              }}
-            >
-              Cancelar
-            </button>
+
 
           </div>
 
         </form>
-      ) : (
+        </ModalOperacion>
+      )}
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)]">
 
@@ -593,8 +587,8 @@ export function MovimientosPanel({
                               setEditando(movimiento);
                               setAfectaSaldo(movimiento.affects_balance !== false);
                               setTipoRegistro(movimiento.movement_type);
+                              setImporteVista((movimiento.amount_cents/100).toFixed(2));
                               setFechaInicial(movimiento.occurred_on);
-                              setMensaje("");
                             }}><Pencil className="size-4" aria-hidden="true"/></button>
                           <button
                             type="button"
@@ -623,67 +617,12 @@ export function MovimientosPanel({
 
           </div>
         </>
-      )}
 
-      <dialog
-        ref={dialogo}
-        onCancel={e => {
-          if (ocupado) e.preventDefault();
-        }}
-        onClose={() => setAEliminar(null)}
-        aria-labelledby="titulo-eliminar-movimiento"
-        className="fixed inset-x-0 bottom-0 m-0 w-full max-w-none rounded-t-3xl bg-white p-6 text-[#112820] shadow-2xl backdrop:bg-emerald-950/55 sm:inset-0 sm:m-auto sm:max-w-md sm:rounded-3xl"
-      >
-
-        <Trash2
-          aria-hidden="true"
-          className="mb-3 size-6 text-red-700"
-        />
-
-        <h2
-          id="titulo-eliminar-movimiento"
-          className="text-xl font-bold"
-        >
-          ¿Eliminar movimiento?
-        </h2>
-
-        <p className="mt-2 text-sm text-slate-600">
-          Se eliminará definitivamente{" "}
-          {aEliminar?.description ||
-            (aEliminar && nombreCategoria(aEliminar.category_id))}
-          .
-          {aEliminar?.affects_balance === false ? " Se actualizarán las métricas, sin modificar el saldo." : " El saldo se actualizará automáticamente."}
-        </p>
-
-        {errorEliminacion && (
-          <p role="alert" className="mt-3 text-sm text-red-700">
-            {errorEliminacion}
-          </p>
-        )}
-
-        <div className="mt-6 grid grid-cols-2 gap-3">
-
-          <button
-            type="button"
-            disabled={ocupado}
-            onClick={() => dialogo.current?.close()}
-            className="min-h-11 cursor-pointer rounded-xl border border-emerald-900/25 px-3 font-semibold"
-          >
-            Cancelar
-          </button>
-
-          <button
-            type="button"
-            disabled={ocupado}
-            onClick={borrarMovimiento}
-            className="min-h-11 cursor-pointer rounded-xl bg-red-700 px-3 font-semibold text-white disabled:opacity-50"
-          >
-            {ocupado ? "Eliminando…" : "Eliminar"}
-          </button>
-
-        </div>
-
-      </dialog>
+      {aEliminar&&<ModalOperacion titulo="¿Eliminar movimiento?" ocupado={ocupado} cerrar={()=>setAEliminar(null)} peligro vigilarCambios={false}>
+        <div className="modal-alerta">Se eliminará definitivamente <strong>{aEliminar.description||nombreCategoria(aEliminar.category_id)}</strong>. {aEliminar.affects_balance===false?"Se actualizarán las métricas sin modificar el saldo.":"El saldo se actualizará automáticamente."}</div>
+        <div className="modal-resumen mt-3 flex justify-between gap-2"><span>Importe del movimiento</span><strong>{dinero(aEliminar.amount_cents,moneda)}</strong></div>
+        <div className="modal-acciones"><CancelarModal/><button type="button" className="modal-peligro" disabled={ocupado} onClick={borrarMovimiento}>{ocupado?"Eliminando…":"Eliminar"}</button></div>
+      </ModalOperacion>}
 
     </section>
   );

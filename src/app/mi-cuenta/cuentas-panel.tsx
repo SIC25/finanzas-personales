@@ -1,7 +1,13 @@
 "use client";
 
+import { creditoDisponible } from "./componentes/modal-modelo";
+import { ModalOperacion, CancelarModal } from "./componentes/modal";
+
+import { useNotificaciones } from "../notificaciones/proveedor";
+import { exito, errorAviso, resultadoAviso } from "../notificaciones/modelo";
+
 import { Plus, Search, Trash2, Wallet } from "lucide-react";
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 import {
   dinero,
@@ -33,25 +39,22 @@ const opciones = Object.entries(tipos);
 function ListadoCuentas({
   cuentas,
   saldos,
-  avisar,
   miembros, invitacionesPropias, compartirDisponible, limitesDisponibles,
 }: {
   cuentas: Cuenta[];
   saldos: Record<string, number>;
-  avisar: (mensaje: string) => void;
   miembros: MiembroCuenta[];
   invitacionesPropias: InvitacionCuenta[];
   compartirDisponible: boolean;
   limitesDisponibles: boolean;
 }) {
   const [ocupado, setOcupado] = useState(false);
-  const [errorEliminacion, setErrorEliminacion] = useState("");
+  const { avisar } = useNotificaciones();
   const [busqueda, setBusqueda] = useState("");
   const [filtroTipo, setFiltroTipo] = useState("");
   const [cuentaAEliminar, setCuentaAEliminar] =
     useState<Cuenta | null>(null);
 
-  const dialogo = useRef<HTMLDialogElement>(null);
 
   const texto = busqueda.trim().toLocaleLowerCase("es-PE");
 
@@ -70,8 +73,6 @@ function ListadoCuentas({
 
   function abrirConfirmacion(cuenta: Cuenta) {
     setCuentaAEliminar(cuenta);
-    setErrorEliminacion("");
-    dialogo.current?.showModal();
   }
 
   async function eliminarCuenta() {
@@ -83,13 +84,13 @@ function ListadoCuentas({
       const error = await eliminarCuentaBD(cuentaAEliminar.id);
 
       if (error) {
-        setErrorEliminacion(error);
+        avisar(errorAviso(error));
       } else {
-        dialogo.current?.close();
-        avisar("Cuenta eliminada.");
+        setCuentaAEliminar(null);
+        avisar(exito("Cuenta eliminada"));
       }
     } catch {
-      setErrorEliminacion("No se pudo eliminar la cuenta.");
+      avisar(errorAviso("No se pudo eliminar la cuenta."));
     } finally {
       setOcupado(false);
     }
@@ -233,63 +234,10 @@ function ListadoCuentas({
         </ul>
       )}
 
-      <dialog
-        ref={dialogo}
-        onCancel={e => {
-          if (ocupado) e.preventDefault();
-        }}
-        onClose={() => setCuentaAEliminar(null)}
-        aria-labelledby="titulo-eliminar-cuenta"
-        aria-describedby="detalle-eliminar-cuenta"
-        className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-dvh w-full max-w-none overflow-y-auto rounded-t-3xl border border-emerald-900/10 bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-[#112820] shadow-2xl backdrop:bg-emerald-950/55 sm:inset-0 sm:m-auto sm:max-w-md sm:rounded-3xl sm:p-6"
-      >
-
-        <div className="mb-4 grid size-11 place-items-center rounded-xl bg-red-50 text-red-700">
-          <Trash2 aria-hidden="true" className="size-5" />
-        </div>
-
-        <h2 id="titulo-eliminar-cuenta" className="text-xl font-bold">
-          ¿Eliminar cuenta?
-        </h2>
-
-        <p
-          id="detalle-eliminar-cuenta"
-          className="mt-2 break-words text-sm text-slate-600"
-        >
-          Se eliminará <strong>{cuentaAEliminar?.name}</strong> y
-          todos sus movimientos definitivamente.
-          Esta acción no se puede deshacer.
-        </p>
-
-        {errorEliminacion && (
-          <p role="alert" className="mt-3 text-sm text-red-700">
-            {errorEliminacion}
-          </p>
-        )}
-
-        <div className="mt-6 grid grid-cols-2 gap-3">
-
-          <button
-            type="button"
-            disabled={ocupado}
-            onClick={() => dialogo.current?.close()}
-            className="min-h-11 cursor-pointer rounded-xl border border-emerald-900/25 px-3 font-semibold hover:bg-emerald-50"
-          >
-            Cancelar
-          </button>
-
-          <button
-            type="button"
-            onClick={eliminarCuenta}
-            disabled={ocupado}
-            className="min-h-11 cursor-pointer rounded-xl bg-red-700 px-3 font-semibold text-white hover:bg-red-800 disabled:opacity-50"
-          >
-            {ocupado ? "Eliminando…" : "Eliminar cuenta"}
-          </button>
-
-        </div>
-
-      </dialog>
+      {cuentaAEliminar&&<ModalOperacion titulo="¿Eliminar cuenta?" cerrar={()=>setCuentaAEliminar(null)} ocupado={ocupado} peligro vigilarCambios={false}>
+        <div className="modal-alerta">Se eliminará <strong>{cuentaAEliminar.name}</strong> y todos sus movimientos definitivamente. Esta acción no se puede deshacer.</div>
+        <div className="modal-acciones"><CancelarModal/><button type="button" className="modal-peligro" onClick={eliminarCuenta} disabled={ocupado}>{ocupado?"Eliminando…":"Eliminar cuenta"}</button></div>
+      </ModalOperacion>}
     </>
   );
 }
@@ -309,7 +257,7 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
   const [limite, setLimite] = useState("");
   const [fechaInicial, setFechaInicial] = useState("");
   const [moneda, setMoneda] = useState("PEN");
-  const [mensaje, setMensaje] = useState("");
+  const { avisar } = useNotificaciones();
   const [ocupado, setOcupado] = useState(false);
 
   const importeInvalido =
@@ -322,7 +270,6 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
     setLimite("");
     setMoneda("PEN");
     setFechaInicial(hoyEnLima());
-    setMensaje("");
     setFormularioAbierto(true);
   }
 
@@ -337,11 +284,11 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
     try {
       const error = await guardarCuenta(datos);
 
-      setMensaje(error || "Cuenta guardada.");
+      avisar(resultadoAviso(error, exito(datos.get("tipo")==="credit_card"?"Tarjeta de crédito registrada":"Cuenta creada")));
 
       if (!error) setFormularioAbierto(false);
     } catch {
-      setMensaje("No se pudo guardar la cuenta.");
+      avisar(errorAviso("No se pudo guardar la cuenta."));
     } finally {
       setOcupado(false);
     }
@@ -359,7 +306,6 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
           Cuentas
         </h1>
 
-        {!formularioAbierto && (
           <button
             type="button"
             className={primario}
@@ -368,19 +314,18 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
             <Plus aria-hidden="true" className="size-5" />
             Nueva cuenta
           </button>
-        )}
 
       </header>
 
-      {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
       {!compartirDisponible && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Cuentas compartidas aún no disponibles. Aplica la migración de Supabase para habilitarlas.</p>}
       {compartirDisponible && <InvitacionesRecibidas invitaciones={invitacionesRecibidas}/> }
 
-      {formularioAbierto ? (
+      {formularioAbierto && (
+        <ModalOperacion titulo="Nueva cuenta" descripcion="Configura el tipo de cuenta, moneda y saldo de apertura." ocupado={ocupado} cerrar={()=>setFormularioAbierto(false)}>
         <form
           method="post"
           onSubmit={enviar}
-          className="grid gap-4 rounded-xl border border-emerald-900/15 bg-[#f4faf6] p-4 sm:grid-cols-2"
+          className="grid gap-4 sm:grid-cols-2"
         >
 
           <label className="text-sm font-medium">
@@ -491,7 +436,8 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
             />
           </label>
 
-          <div className="flex flex-wrap gap-2 sm:col-span-2">
+          {tipoSeleccionado==="credit_card"&&limiteValido&&!importeInvalido&&importe!==""&&<div className="modal-resumen sm:col-span-2 flex justify-between gap-2"><span>Crédito disponible inicial</span><strong className="text-emerald-800">{dinero(creditoDisponible(centimos(limite)??0,centimos(importe)??0),moneda as (typeof monedas)[number])}</strong></div>}
+          <div className="modal-acciones sm:col-span-2"><CancelarModal/>
 
             <button
               type="submit"
@@ -501,23 +447,14 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
               Guardar cuenta
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setFormularioAbierto(false);
-                setMensaje("");
-              }}
-              className="min-h-11 cursor-pointer rounded-xl border border-emerald-900/25 px-4 font-medium"
-            >
-              Cancelar
-            </button>
+
 
           </div>
 
         </form>
-      ) : (
-        <ListadoCuentas cuentas={cuentas} saldos={saldos} avisar={setMensaje} miembros={miembros} invitacionesPropias={invitacionesPropias} compartirDisponible={compartirDisponible} limitesDisponibles={limitesDisponibles} />
+        </ModalOperacion>
       )}
+        <ListadoCuentas cuentas={cuentas} saldos={saldos} miembros={miembros} invitacionesPropias={invitacionesPropias} compartirDisponible={compartirDisponible} limitesDisponibles={limitesDisponibles} />
 
     </section>
   );
