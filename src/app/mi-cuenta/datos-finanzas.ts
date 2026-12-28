@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createSupabaseClient } from "../../lib/supabase/server";
 import type { Cuenta, Categoria, Movimiento, MiembroCuenta, InvitacionCuenta } from "./finanzas";
+import type { Prestamo, Cuota, Pago, Aplicacion } from "./prestamos-modelo";
 import type { CompraCuotas, EstadoCuentaTarjeta } from "./tarjetas-modelo";
 
 export async function cargarDatosFinanzas(incluirCategorias = true, incluirGestion = false) {
@@ -124,6 +125,24 @@ export async function cargarDatosFinanzas(incluirCategorias = true, incluirGesti
     const vinculados=new Map(comprasCuotas.map(p=>[p.movement_id,p.id]));
     for(const m of movimientos){const id=vinculados.get(m.id);if(id)m.installment_plan_id=id;}
   }
+  const prestamos:Prestamo[]=[],cuotasPrestamo:Cuota[]=[],pagosPrestamo:Pago[]=[],aplicacionesPrestamo:Aplicacion[]=[];
+  let prestamosDisponibles=true;
+  for(let inicio=0;;inicio+=500){
+    const {data,error}=await supabase.rpc("granted_loan_legs").order("id").range(inicio,inicio+499);
+    if(error&&inicio===0&&["42883","PGRST202"].includes(error.code)){prestamosDisponibles=false;break;}
+    if(error||!data)throw new Error("No se pudieron cargar los movimientos de préstamos.");
+    movimientos.push(...(data as Movimiento[]));if(data.length<500)break;
+  }
+  if(prestamosDisponibles){
+    for(const [tabla,destino] of [["granted_loans",prestamos],["granted_installments",cuotasPrestamo],["granted_allocations",aplicacionesPrestamo],["loan_payment_history",pagosPrestamo]] as const){
+      for(let inicio=0;;inicio+=500){
+        const consulta=tabla==="loan_payment_history"?supabase.rpc(tabla):supabase.from(tabla).select("*");
+        const {data,error}=await (tabla==="granted_allocations"?consulta.order("payment_id").order("installment_id"):consulta.order("id")).range(inicio,inicio+499);
+        if(error||!data)throw new Error("No se pudieron cargar los préstamos.");
+        (destino as unknown[]).push(...data);if(data.length<500)break;
+      }
+    }
+  }
   movimientos.sort((a,b) => b.occurred_on.localeCompare(a.occurred_on) || a.id.localeCompare(b.id));
 
   const categorias: Categoria[] = [];
@@ -140,7 +159,7 @@ export async function cargarDatosFinanzas(incluirCategorias = true, incluirGesti
 
   const propias = new Set(cuentas.filter(c => c.access_role === "owner").map(c => c.id));
   return {
-    cuentas, movimientos, categorias, compartirDisponible, limitesDisponibles, historicosDisponibles, planificacionDisponible, tarjetasAvanzadasDisponibles, comprasCuotas, estadosTarjeta,
+    cuentas, movimientos, categorias, prestamos, cuotasPrestamo, pagosPrestamo, aplicacionesPrestamo, prestamosDisponibles, compartirDisponible, limitesDisponibles, historicosDisponibles, planificacionDisponible, tarjetasAvanzadasDisponibles, comprasCuotas, estadosTarjeta,
     miembros: miembros.filter(m => propias.has(m.account_id)),
     invitacionesPropias: invitaciones.filter(i => propias.has(i.account_id)),
     invitacionesRecibidas: invitaciones.filter(i => !propias.has(i.account_id)),

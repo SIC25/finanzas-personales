@@ -9,6 +9,7 @@ import {
   Trash2,
 } from "lucide-react";
 
+import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 
 import {
@@ -96,7 +97,7 @@ export function MovimientosPanel({
   const puedeEditar = cuentaActiva !== undefined && cuentaActiva.access_role !== "reader";
   const esAdministrador = cuentaActiva?.access_role === "owner";
   const puedeGestionar = (movimiento: Movimiento) =>
-    puedeEditar && !movimiento.transfer_id && !movimiento.adjustment_id && !movimiento.installment_plan_id && (movimiento.affects_balance !== false || esAdministrador);
+    puedeEditar && !movimiento.transfer_id && !movimiento.adjustment_id && !movimiento.installment_plan_id && !movimiento.loan_component && (movimiento.affects_balance !== false || esAdministrador);
 
   const moneda =
     cuentas.find(c => c.id === seleccionada)?.currency ?? "PEN";
@@ -108,7 +109,7 @@ export function MovimientosPanel({
   const filtrados = movimientos.filter(
     movimiento =>
       movimiento.account_id === seleccionada &&
-      (!tipo || (tipo === "transfer" ? Boolean(movimiento.transfer_id) : tipo === "adjustment" ? Boolean(movimiento.adjustment_id) : !movimiento.transfer_id && !movimiento.adjustment_id && movimiento.movement_type === tipo)) &&
+      (!tipo || (tipo === "transfer" ? Boolean(movimiento.transfer_id) : tipo === "adjustment" ? Boolean(movimiento.adjustment_id) : tipo === "loan" ? Boolean(movimiento.loan_component) : (!movimiento.loan_component || movimiento.loan_component === "interest") && !movimiento.transfer_id && !movimiento.adjustment_id && movimiento.movement_type === tipo)) &&
       (
         !periodo ||
         (
@@ -423,6 +424,7 @@ export function MovimientosPanel({
               <option value="expense">Gastos</option>
               <option value="transfer">Transferencias</option>
               <option value="adjustment">Ajustes de saldo</option>
+              <option value="loan">Préstamos otorgados</option>
             </select>
 
             <label className="relative">
@@ -520,7 +522,7 @@ export function MovimientosPanel({
                       ? ArrowDownLeft
                       : ArrowUpRight;
 
-                    const etiqueta = movimiento.installment_plan_id ? "Compra en cuotas" : movimiento.adjustment_id ? "Ajuste" : movimiento.transfer_id ? "Transferencia" : ingreso ? "Ingreso" : "Gasto";
+                    const etiqueta = movimiento.loan_component ? "Préstamo otorgado" : movimiento.installment_plan_id ? "Compra en cuotas" : movimiento.adjustment_id ? "Ajuste" : movimiento.transfer_id ? "Transferencia" : ingreso ? "Ingreso" : "Gasto";
 
                     return (
                       <tr key={movimiento.id}>
@@ -545,6 +547,7 @@ export function MovimientosPanel({
                                   nombreCategoria(movimiento.category_id)}
                               </p>
 
+                              {movimiento.loan_component && <Link href="/mi-cuenta/prestamos" className="mt-1 block text-xs font-medium text-emerald-800 underline">Ver préstamos</Link>}
                               {movimiento.installment_plan_id && <a href={`/mi-cuenta/tarjetas?cuenta=${movimiento.account_id}`} className="mt-1 block text-xs font-medium text-emerald-800 underline">Compra en cuotas · ver calendario</a>}
                               {movimiento.affects_balance === false && (
                                 <span className="mt-1 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900">Histórico · sin impacto en saldo</span>

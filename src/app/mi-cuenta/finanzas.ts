@@ -66,6 +66,8 @@ export type Movimiento = {
   occurred_on: string;
   description: string | null;
   affects_balance: boolean;
+  loan_id?: string | null;
+  loan_component?: "disbursement" | "principal" | "interest";
   transfer_id?: string;
   adjustment_id?: string;
   installment_plan_id?: string;
@@ -219,7 +221,7 @@ export function resumenMensual(
     }
 
     for (const movimiento of movimientos) {
-      if (movimiento.transfer_id || movimiento.adjustment_id || porCuenta.get(movimiento.account_id)?.currency !== moneda ||
+      if ((movimiento.loan_component && movimiento.loan_component !== "interest") || movimiento.transfer_id || movimiento.adjustment_id || porCuenta.get(movimiento.account_id)?.currency !== moneda ||
         !movimiento.occurred_on.startsWith(hoy.slice(0, 7)) ||
         movimiento.occurred_on > hoy) continue;
       if (movimiento.affects_balance === false) tieneHistoricos = true;
