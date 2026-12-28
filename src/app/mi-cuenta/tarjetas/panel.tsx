@@ -1,5 +1,8 @@
 "use client";
 
+import { useNotificaciones } from "../../notificaciones/proveedor";
+import { avisoTarjeta, errorAviso, resultadoAviso } from "../../notificaciones/modelo";
+
 import Link from "next/link";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { centimos, dinero, type Categoria, type Cuenta, type Movimiento } from "../finanzas";
@@ -21,28 +24,28 @@ function MarcaSaldo({inicial=true}:{inicial?:boolean}){
   const [afecta,setAfecta]=useState(inicial);
   return <div><input type="hidden" name="afectaSaldo" value={afecta?"true":"false"}/><label className="flex items-start gap-2 text-sm"><input className="mt-0.5 size-5 accent-emerald-800" type="checkbox" checked={afecta} onChange={e=>setAfecta(e.target.checked)}/><span><strong>Afectar saldo y crédito disponible</strong><span className="block text-xs text-slate-600">{afecta?"Registra un nuevo cargo real.":"Solo registro histórico; el cargo ya está contabilizado en el saldo."}</span></span></label></div>;
 }
-function Formulario({op,cuenta,id,children,etiqueta="Guardar",alGuardar}:{op:string;cuenta:string;id?:string;children:ReactNode;etiqueta?:string;alGuardar?:()=>void}){
-  const [ocupado,setOcupado]=useState(false),[mensaje,setMensaje]=useState("");
+function Formulario({op,cuenta,id,children,etiqueta="Guardar",alGuardar,editarEstado=false}:{op:string;cuenta:string;id?:string;children:ReactNode;etiqueta?:string;alGuardar?:()=>void;editarEstado?:boolean}){
+  const [ocupado,setOcupado]=useState(false);const {avisar}=useNotificaciones();
   const solicitud=useRef<string|null>(null);
   const [revision,setRevision]=useState(0);
   async function enviar(e:FormEvent<HTMLFormElement>){
-    e.preventDefault();if(ocupado)return;setOcupado(true);setMensaje("");
+    e.preventDefault();if(ocupado)return;setOcupado(true);
     const form=e.currentTarget;const f=new FormData(form);
     if(op==="compra"){if(!id){solicitud.current??=crypto.randomUUID();f.set("id",solicitud.current);}f.set("editar",id?"true":"false");}
-    try{const r=await gestionarTarjeta(f);setMensaje(r||"Guardado.");if(!r&&!id){solicitud.current=null;setRevision(v=>v+1);alGuardar?.();}}
-    catch{setMensaje("No se pudo completar la operación.");}finally{setOcupado(false);}
+    try{const r=await gestionarTarjeta(f);avisar(resultadoAviso(r,avisoTarjeta(f,editarEstado)));if(!r&&!id){solicitud.current=null;setRevision(v=>v+1);alGuardar?.();}}
+    catch{avisar(errorAviso("No se pudo completar la operación."));}finally{setOcupado(false);}
   }
   return <form onSubmit={enviar} className="space-y-3"><input type="hidden" name="op" value={op}/><input type="hidden" name="cuenta" value={cuenta}/>{id&&<input type="hidden" name="id" value={id}/>}
-    <fieldset key={revision} disabled={ocupado} className="space-y-3">{children}<button className={boton}>{ocupado?"Guardando…":etiqueta}</button></fieldset>{mensaje&&<p className="text-sm" role="status">{mensaje}</p>}
+    <fieldset key={revision} disabled={ocupado} className="space-y-3">{children}<button className={boton}>{ocupado?"Guardando…":etiqueta}</button></fieldset>
   </form>;
 }
 function Eliminar({op,cuenta,id}:{op:"eliminar-compra"|"eliminar-estado";cuenta:string;id:string}){
-  const [ocupado,setOcupado]=useState(false),[mensaje,setMensaje]=useState("");
+  const [ocupado,setOcupado]=useState(false);const {avisar}=useNotificaciones();
   return <div><button className="text-sm font-semibold text-red-700 disabled:opacity-50" type="button" disabled={ocupado} onClick={async()=>{
     if(!window.confirm(op==="eliminar-compra"?"¿Eliminar la compra, el calendario y su impacto en saldo y métricas?":"¿Eliminar este estado de cuenta? No modifica el saldo."))return;
     setOcupado(true);const f=new FormData();f.set("op",op);f.set("cuenta",cuenta);f.set("id",id);
-    try{setMensaje(await gestionarTarjeta(f)||"Eliminado.");}catch{setMensaje("No se pudo eliminar.");}finally{setOcupado(false);}
-  }}>Eliminar</button>{mensaje&&<p role="status" className="text-xs">{mensaje}</p>}</div>;
+    try{avisar(resultadoAviso(await gestionarTarjeta(f),avisoTarjeta(f)));}catch{avisar(errorAviso("No se pudo eliminar."));}finally{setOcupado(false);}
+  }}>Eliminar</button></div>;
 }
 function CompraForm({cuenta,cats,hoy,ciclo,plan,movimiento}:{cuenta:Cuenta;cats:Categoria[];hoy:string;ciclo?:Ciclo;plan?:CompraCuotas;movimiento?:Movimiento}){
   const diaDefault=ciclo?.closing_day??Number(hoy.slice(8));
@@ -107,7 +110,7 @@ export function TarjetasPanel({cuentas,movimientos,categorias,compras,estados,ci
           </Formulario>}
           {historiales.length===0&&<p className="text-sm text-slate-600">Sin estados de cuenta registrados.</p>}
           {historiales.map(e=><div key={e.id} className="space-y-2 border-t border-emerald-900/10 pt-3"><p className="font-semibold">Cierre {e.closed_on}</p><p className="text-sm">Total: {fmt(e.total_due_cents)} · Mínimo: {fmt(e.minimum_due_cents)} · Vence: {e.due_on}</p>
-            {admin&&<><details><summary className="cursor-pointer text-sm font-semibold">Actualizar importes</summary><Formulario op="estado" cuenta={cuenta.id}><input type="hidden" name="fecha" value={e.closed_on}/><Campo label="Vencimiento"><Fecha name="vencimiento" valor={e.due_on}/></Campo><Campo label="Pago total"><Monto name="importe" valor={importe(e.total_due_cents)}/></Campo><Campo label="Pago mínimo"><Monto name="minimo" valor={importe(e.minimum_due_cents)}/></Campo></Formulario></details><Eliminar op="eliminar-estado" cuenta={cuenta.id} id={e.id}/></>}
+            {admin&&<><details><summary className="cursor-pointer text-sm font-semibold">Actualizar importes</summary><Formulario op="estado" cuenta={cuenta.id} editarEstado><input type="hidden" name="fecha" value={e.closed_on}/><Campo label="Vencimiento"><Fecha name="vencimiento" valor={e.due_on}/></Campo><Campo label="Pago total"><Monto name="importe" valor={importe(e.total_due_cents)}/></Campo><Campo label="Pago mínimo"><Monto name="minimo" valor={importe(e.minimum_due_cents)}/></Campo></Formulario></details><Eliminar op="eliminar-estado" cuenta={cuenta.id} id={e.id}/></>}
           </div>)}
         </Caja>
         <Caja titulo="Próximas cuotas">

@@ -16,3 +16,32 @@ body {
   #reporte-financiero section { break-inside: avoid; border: 0; }
   #reporte-financiero { print-color-adjust: exact; }
 }
+
+/* Notificaciones transitorias, compartidas por todas las rutas. */
+.toast-viewport { position: fixed; z-index: 70; right: 1rem; bottom: 1rem; width: min(24rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); display: flex; flex-direction: column; gap: .65rem; overflow-y: auto; pointer-events: none; }
+.toast-finanzas { --toast-color: #047857; background: white; color: #112820; border: 1px solid #dce9e2; border-radius: .8rem; box-shadow: 0 5px 18px #063d2e26; overflow: hidden; flex: none; pointer-events: auto; animation: toast-entrar .24s cubic-bezier(.2,.8,.2,1) both; }
+.toast-finanzas[data-tipo="info"] { --toast-color: #2563eb; }
+.toast-finanzas[data-tipo="advertencia"] { --toast-color: #a16207; }
+.toast-finanzas[data-tipo="error"] { --toast-color: #b91c1c; }
+.toast-finanzas[data-saliendo="true"] { animation: toast-salir .24s ease both; pointer-events:none; }
+.toast-contenido { display: flex; align-items: flex-start; gap: .75rem; padding: .9rem; }
+.toast-icono { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; flex: none; border-radius: 50%; color: var(--toast-color); background: color-mix(in srgb,var(--toast-color) 12%,white); }
+.toast-texto { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast-titulo { font-size: .9rem; font-weight: 650; }
+.toast-detalle { margin-top: .2rem; font-size: .82rem; color: #405751; }
+.toast-cerrar { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: .4rem; color: #526960; cursor: pointer; }
+.toast-cerrar:hover { background: #eef8f3; }
+.toast-cerrar:focus-visible { outline: 2px solid #047857; outline-offset: 2px; }
+.toast-pista { height: 4px; background: color-mix(in srgb,var(--toast-color) 15%,white); }
+.toast-progreso { height: 100%; background: var(--toast-color); transform-origin: left; animation: toast-tiempo linear forwards; }
+@keyframes toast-entrar { from { opacity:0; transform:translate(12px,12px); } to { opacity:1; transform:translate(0,0); } }
+@keyframes toast-salir { from { opacity:1; transform:translate(0,0); } to { opacity:0; transform:translate(12px,8px); } }
+@keyframes toast-tiempo { from { transform:scaleX(1); } to { transform:scaleX(0); } }
+@media (max-width: 1023px) {
+  body:has(nav[aria-label="Mi cuenta"]) .toast-viewport { bottom: calc(8.5rem + env(safe-area-inset-bottom)); max-height: calc(100dvh - 9.5rem - env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-finanzas, .toast-finanzas[data-saliendo="true"] { animation: none; }
+  .toast-finanzas[data-saliendo="true"] { opacity:0; }
+}
+@media print { .toast-viewport { display:none !important; } }

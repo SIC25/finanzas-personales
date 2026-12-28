@@ -43,10 +43,8 @@ function BotonCorreo({ registro }: { registro: boolean }) {
 
 export function AccessForm({
   registro,
-  mensaje,
 }: {
   registro: boolean;
-  mensaje?: string;
 }) {
   const [visible, setVisible] = useState(false);
 
@@ -55,12 +53,6 @@ export function AccessForm({
       <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
         {registro ? "Crea tu cuenta" : "Inicia sesión"}
       </h1>
-
-      {mensaje && (
-        <p role="status" className="mt-4 rounded-xl border border-emerald-900/20 bg-white px-4 py-3 text-sm">
-          {mensaje}
-        </p>
-      )}
 
       <form action={continuarConGoogle} className="mt-6">
         <BotonGoogle />

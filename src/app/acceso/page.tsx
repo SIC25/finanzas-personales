@@ -12,19 +12,6 @@ type SearchParams = Promise<{
   estado?: string | string[];
 }>;
 
-const mensajes = new Map([
-  ["recuperado", "Contraseña actualizada. Inicia sesión con tu nueva contraseña."],
-  ["datos", "Revisa el correo y la contraseña."],
-  ["registro-error", "No se pudo crear la cuenta. Inténtalo de nuevo."],
-  ["ingreso-error", "Revisa tus datos y confirma tu correo antes de ingresar."],
-  ["correo", "Revisa tu correo para confirmar el registro."],
-  ["confirmacion-error", "El enlace de confirmación no es válido o ya venció."],
-  ["sesion", "Inicio de sesión correcto."],
-  ["salida", "Sesión cerrada."],
-  ["salida-error", "No se pudo cerrar la sesión. Inténtalo de nuevo."],
-  ["google-error", "No se pudo continuar con Google. Inténtalo de nuevo."],
-]);
-
 async function ContenidoAcceso({
   searchParams,
 }: {
@@ -32,13 +19,11 @@ async function ContenidoAcceso({
 }) {
   const { modo, estado } = await searchParams;
   const registro = modo === "registro" || estado === "registro-error";
-  const mensaje = typeof estado === "string" ? mensajes.get(estado) : undefined;
 
   return (
     <AccessForm
       key={registro ? "registro" : "ingreso"}
       registro={registro}
-      mensaje={mensaje}
     />
   );
 }

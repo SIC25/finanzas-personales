@@ -1,5 +1,8 @@
 "use client";
 
+import { useNotificaciones } from "../notificaciones/proveedor";
+import { exito, errorAviso, resultadoAviso } from "../notificaciones/modelo";
+
 import { Plus, Search, Trash2, Wallet } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 
@@ -33,19 +36,17 @@ const opciones = Object.entries(tipos);
 function ListadoCuentas({
   cuentas,
   saldos,
-  avisar,
   miembros, invitacionesPropias, compartirDisponible, limitesDisponibles,
 }: {
   cuentas: Cuenta[];
   saldos: Record<string, number>;
-  avisar: (mensaje: string) => void;
   miembros: MiembroCuenta[];
   invitacionesPropias: InvitacionCuenta[];
   compartirDisponible: boolean;
   limitesDisponibles: boolean;
 }) {
   const [ocupado, setOcupado] = useState(false);
-  const [errorEliminacion, setErrorEliminacion] = useState("");
+  const { avisar } = useNotificaciones();
   const [busqueda, setBusqueda] = useState("");
   const [filtroTipo, setFiltroTipo] = useState("");
   const [cuentaAEliminar, setCuentaAEliminar] =
@@ -70,7 +71,6 @@ function ListadoCuentas({
 
   function abrirConfirmacion(cuenta: Cuenta) {
     setCuentaAEliminar(cuenta);
-    setErrorEliminacion("");
     dialogo.current?.showModal();
   }
 
@@ -83,13 +83,13 @@ function ListadoCuentas({
       const error = await eliminarCuentaBD(cuentaAEliminar.id);
 
       if (error) {
-        setErrorEliminacion(error);
+        avisar(errorAviso(error));
       } else {
         dialogo.current?.close();
-        avisar("Cuenta eliminada.");
+        avisar(exito("Cuenta eliminada"));
       }
     } catch {
-      setErrorEliminacion("No se pudo eliminar la cuenta.");
+      avisar(errorAviso("No se pudo eliminar la cuenta."));
     } finally {
       setOcupado(false);
     }
@@ -261,12 +261,6 @@ function ListadoCuentas({
           Esta acción no se puede deshacer.
         </p>
 
-        {errorEliminacion && (
-          <p role="alert" className="mt-3 text-sm text-red-700">
-            {errorEliminacion}
-          </p>
-        )}
-
         <div className="mt-6 grid grid-cols-2 gap-3">
 
           <button
@@ -309,7 +303,7 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
   const [limite, setLimite] = useState("");
   const [fechaInicial, setFechaInicial] = useState("");
   const [moneda, setMoneda] = useState("PEN");
-  const [mensaje, setMensaje] = useState("");
+  const { avisar } = useNotificaciones();
   const [ocupado, setOcupado] = useState(false);
 
   const importeInvalido =
@@ -322,7 +316,6 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
     setLimite("");
     setMoneda("PEN");
     setFechaInicial(hoyEnLima());
-    setMensaje("");
     setFormularioAbierto(true);
   }
 
@@ -337,11 +330,11 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
     try {
       const error = await guardarCuenta(datos);
 
-      setMensaje(error || "Cuenta guardada.");
+      avisar(resultadoAviso(error, exito(datos.get("tipo")==="credit_card"?"Tarjeta de crédito registrada":"Cuenta creada")));
 
       if (!error) setFormularioAbierto(false);
     } catch {
-      setMensaje("No se pudo guardar la cuenta.");
+      avisar(errorAviso("No se pudo guardar la cuenta."));
     } finally {
       setOcupado(false);
     }
@@ -372,7 +365,6 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
 
       </header>
 
-      {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
       {!compartirDisponible && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Cuentas compartidas aún no disponibles. Aplica la migración de Supabase para habilitarlas.</p>}
       {compartirDisponible && <InvitacionesRecibidas invitaciones={invitacionesRecibidas}/> }
 
@@ -505,7 +497,6 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
               type="button"
               onClick={() => {
                 setFormularioAbierto(false);
-                setMensaje("");
               }}
               className="min-h-11 cursor-pointer rounded-xl border border-emerald-900/25 px-4 font-medium"
             >
@@ -516,7 +507,7 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
 
         </form>
       ) : (
-        <ListadoCuentas cuentas={cuentas} saldos={saldos} avisar={setMensaje} miembros={miembros} invitacionesPropias={invitacionesPropias} compartirDisponible={compartirDisponible} limitesDisponibles={limitesDisponibles} />
+        <ListadoCuentas cuentas={cuentas} saldos={saldos} miembros={miembros} invitacionesPropias={invitacionesPropias} compartirDisponible={compartirDisponible} limitesDisponibles={limitesDisponibles} />
       )}
 
     </section>

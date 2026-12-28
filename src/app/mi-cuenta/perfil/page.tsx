@@ -16,14 +16,6 @@ const secundario =
 const campo =
   "mt-2 min-h-11 w-full rounded-xl border border-emerald-900/25 bg-white px-3 text-base read-only:bg-slate-100";
 
-const mensajes = new Map([
-  ["guardado", "Cambios guardados."],
-  ["nombre", "El nombre admite hasta 100 caracteres."],
-  ["telefono", "Revisa el formato del número de teléfono."],
-  ["correo", "Ingresa un correo válido y distinto al de acceso."],
-  ["error", "No se pudo guardar el perfil. Inténtalo de nuevo."],
-]);
-
 type Params = Promise<{
   modo?: string | string[];
   estado?: string | string[];
@@ -51,9 +43,8 @@ async function Perfil({ searchParams }: { searchParams: Params }) {
 
   if (error || !user) redirect("/acceso");
 
-  const { modo, estado } = await searchParams;
+  const { modo } = await searchParams;
   const editando = modo === "editar";
-  const mensaje = typeof estado === "string" ? mensajes.get(estado) : undefined;
   const datos = user.user_metadata;
 
   const nombre =
@@ -75,12 +66,6 @@ async function Perfil({ searchParams }: { searchParams: Params }) {
       <h1 className="text-3xl font-bold tracking-tight">
         {editando ? "Editar perfil" : "Perfil"}
       </h1>
-
-      {mensaje && (
-        <p role="status" className="text-sm font-medium text-emerald-950">
-          {mensaje}
-        </p>
-      )}
 
       <section
         aria-label="Perfil personal"

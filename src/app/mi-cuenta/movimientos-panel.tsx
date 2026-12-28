@@ -1,5 +1,8 @@
 "use client";
 
+import { useNotificaciones } from "../notificaciones/proveedor";
+import { avisoMovimiento, exito, errorAviso, resultadoAviso } from "../notificaciones/modelo";
+
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -69,12 +72,11 @@ export function MovimientosPanel({
   const [tipoRegistro, setTipoRegistro] =
     useState<Movimiento["movement_type"] | "">("");
 
-  const [mensaje, setMensaje] = useState("");
+  const { avisar } = useNotificaciones();
 
   const [aEliminar, setAEliminar] =
     useState<Movimiento | null>(null);
 
-  const [errorEliminacion, setErrorEliminacion] = useState("");
 
   const dialogo = useRef<HTMLDialogElement>(null);
 
@@ -134,7 +136,6 @@ export function MovimientosPanel({
 
   function confirmarEliminacion(movimiento: Movimiento) {
     setAEliminar(movimiento);
-    setErrorEliminacion("");
     dialogo.current?.showModal();
   }
 
@@ -149,13 +150,13 @@ export function MovimientosPanel({
       const error = await eliminarMovimiento(aEliminar.id);
 
       if (error) {
-        setErrorEliminacion(error);
+        avisar(errorAviso(error));
       } else {
         dialogo.current?.close();
-        setMensaje("Movimiento eliminado.");
+        avisar(exito("Movimiento eliminado"));
       }
     } catch {
-      setErrorEliminacion("No se pudo eliminar el movimiento.");
+      avisar(errorAviso("No se pudo eliminar el movimiento."));
     } finally {
       setOcupado(false);
     }
@@ -181,7 +182,7 @@ export function MovimientosPanel({
         editando?.id
       );
 
-      setMensaje(error || (editando ? "Movimiento actualizado." : "Movimiento registrado."));
+      avisar(resultadoAviso(error, avisoMovimiento(datos,Boolean(editando))));
 
       if (!error) {
         setPeriodo("");
@@ -191,7 +192,7 @@ export function MovimientosPanel({
         setEditando(null);
       }
     } catch {
-      setMensaje("No se pudo guardar el movimiento.");
+      avisar(errorAviso("No se pudo guardar el movimiento."));
     } finally {
       setOcupado(false);
     }
@@ -219,7 +220,7 @@ export function MovimientosPanel({
               setAfectaSaldo(true);
               setTipoRegistro("");
               setFechaInicial(hoyEnLima());
-              setMensaje("");
+
             }}
           >
             <Plus aria-hidden="true" className="size-5" />
@@ -229,7 +230,6 @@ export function MovimientosPanel({
 
       </header>
 
-      {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
 
       {cuentaActiva?.access_role === "reader" && <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">Acceso de solo lectura. Puedes consultar los movimientos de esta cuenta.</p>}
 
@@ -374,7 +374,6 @@ export function MovimientosPanel({
               onClick={() => {
                 setFechaInicial("");
                 setEditando(null);
-                setMensaje("");
               }}
             >
               Cancelar
@@ -594,7 +593,6 @@ export function MovimientosPanel({
                               setAfectaSaldo(movimiento.affects_balance !== false);
                               setTipoRegistro(movimiento.movement_type);
                               setFechaInicial(movimiento.occurred_on);
-                              setMensaje("");
                             }}><Pencil className="size-4" aria-hidden="true"/></button>
                           <button
                             type="button"
@@ -654,12 +652,6 @@ export function MovimientosPanel({
           .
           {aEliminar?.affects_balance === false ? " Se actualizarán las métricas, sin modificar el saldo." : " El saldo se actualizará automáticamente."}
         </p>
-
-        {errorEliminacion && (
-          <p role="alert" className="mt-3 text-sm text-red-700">
-            {errorEliminacion}
-          </p>
-        )}
 
         <div className="mt-6 grid grid-cols-2 gap-3">
 

@@ -1,4 +1,7 @@
 "use client";
+
+import { useNotificaciones } from "../../notificaciones/proveedor";
+import { avisoPrestamo, exito, errorAviso, resultadoAviso } from "../../notificaciones/modelo";
 import { useState, useTransition, type FormEvent } from "react";
 import { centimos, dinero, type Cuenta } from "../finanzas";
 import { generarCronograma, modos, resumenPrestamo, sumarDias, type Prestamo, type Cuota, type Pago, type Aplicacion, type FilaCuota } from "../prestamos-modelo";
@@ -51,22 +54,21 @@ function FormularioPrestamo({cuentas,hoy,guardar,ocupado,editar,cuotas=[],cerrar
  </form>;
 }
 export function PrestamosPanel({cuentas,prestamos,cuotas,pagos,aplicaciones,hoy}:Props){
- const [cuenta,setCuenta]=useState("");const [estado,setEstado]=useState("");const [seleccion,setSeleccion]=useState("");const [form,setForm]=useState<""|"new"|"edit">("");const [mensaje,setMensaje]=useState("");const [ocupado,iniciar]=useTransition();
+ const [cuenta,setCuenta]=useState("");const [estado,setEstado]=useState("");const [seleccion,setSeleccion]=useState("");const [form,setForm]=useState<""|"new"|"edit">("");const {avisar}=useNotificaciones();const [ocupado,iniciar]=useTransition();
  const [pagoId,setPagoId]=useState(()=>crypto.randomUUID());
  const propias=cuentas.filter(c=>c.access_role==="owner"&&!c.archived_at&&c.account_type!=="credit_card");
  const datos=prestamos.map(l=>({l,c:cuentas.find(c=>c.id===l.source_id),r:resumenPrestamo(l,cuotas,pagos,aplicaciones,hoy)})).filter(x=>x.c);
  const filtrados=datos.filter(x=>(!cuenta||x.l.source_id===cuenta)&&(!estado||x.r.estado===estado));
  const actual=filtrados.find(x=>x.l.id===seleccion)??filtrados[0];
- const guardar:Guardar=(f,ok)=>{setMensaje("");iniciar(async()=>{try{const error=await gestionarPrestamo(f);setMensaje(error||"Operación guardada.");if(!error)ok?.();}catch{setMensaje("No se pudo completar la operación. Actualiza antes de reintentar.");}});};
+ const guardar:Guardar=(f,ok)=>{iniciar(async()=>{try{const error=await gestionarPrestamo(f);const r=datos.find(x=>x.l.id===f.get("loan"))?.r;const importe=centimos(String(f.get("amount")??""))??0;const primera=r?.filas.find(c=>c.pendiente>0);const tipo=r&&f.get("op")==="pay"?(importe===r.capital+r.interes?"liquidado":primera&&importe>=primera.pendiente?"cuota":"parcial"):undefined;avisar(resultadoAviso(error,avisoPrestamo(f,tipo)));if(!error)ok?.();}catch{avisar(errorAviso("No se pudo completar la operación. Actualiza antes de reintentar."));}});};
  const operar=(op:string,loan:string,item?:string)=>{const f=new FormData();f.set("op",op);f.set("loan",loan);if(item)f.set("item",item);guardar(f);};
  const exportar=()=>{
   if(!actual)return;
-  const esc=(v:string)=>'"'+(/^[=+\-@]/.test(v)?"'"+v:v).replaceAll('"','""')+'"';
+  try{const esc=(v:string)=>'"'+(/^[=+\-@]/.test(v)?"'"+v:v).replaceAll('"','""')+'"';
   const csv=[["Cuota","Vencimiento","Capital","Interés","Pendiente"],...actual.r.filas.map(c=>[String(c.number),c.due_on,decimal(c.principal_cents),decimal(c.interest_cents),decimal(c.pendiente)])].map(row=>row.map(esc).join(",")).join("\r\n");
-  const url=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="cronograma-prestamo.csv";a.click();URL.revokeObjectURL(url);
+  const url=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="cronograma-prestamo.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),500);avisar(exito("Descarga del cronograma iniciada"));}catch{avisar(errorAviso("No se pudo exportar el cronograma."));}
  };
  return <div className="space-y-5"><header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-3xl font-bold">Préstamos otorgados</h1><p className="mt-1 text-sm text-slate-600">Controla el capital que prestaste, los intereses y las fechas de cobro.</p></div>{propias.length>0&&<button className={boton} onClick={()=>setForm("new")}>+ Nuevo préstamo</button>}</header>
- {mensaje&&<p role="status" className="rounded-xl border border-emerald-900/15 bg-white p-3">{mensaje}</p>}
  {form&&<FormularioPrestamo key={form==="edit"?actual?.l.id:"nuevo"} cuentas={propias} hoy={hoy} guardar={guardar} ocupado={ocupado} editar={form==="edit"?actual?.l:undefined} cuotas={form==="edit"?actual?.r.filas:[]} cerrar={()=>setForm("")}/>}
  <div className="grid gap-3 sm:grid-cols-2"><Campo nombre="Cuenta de origen"><select className={campo} value={cuenta} onChange={e=>{setCuenta(e.target.value);setForm("");}}><option value="">Todas las cuentas</option>{cuentas.map(c=><option key={c.id} value={c.id}>{c.name} · {c.currency}</option>)}</select></Campo><Campo nombre="Estado"><select className={campo} value={estado} onChange={e=>{setEstado(e.target.value);setForm("");}}><option value="">Todos</option>{["Activo","Vencido","Pagado","Anulado"].map(e=><option key={e}>{e}</option>)}</select></Campo></div>
  {(["PEN","USD","EUR"] as const).filter(m=>filtrados.some(x=>x.c?.currency===m)).map(m=>{const xs=filtrados.filter(x=>x.c?.currency===m&&!x.l.cancelled);return <section key={m} className="space-y-2"><h2 className="font-semibold">{m}</h2><div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{[["Capital por cobrar",xs.reduce((s,x)=>s+x.r.capital,0)],["Interés pendiente",xs.reduce((s,x)=>s+x.r.interes,0)],["Intereses cobrados",xs.reduce((s,x)=>s+x.r.ganado,0)],["Cuotas vencidas",xs.reduce((s,x)=>s+x.r.vencido,0)]].map(([label,v],i)=><div key={label} className={caja+(i===0?" !bg-[#063d2e] text-white":"")}><p className="text-sm">{label}</p><p className="mt-2 font-bold text-xl">{dinero(Number(v),m)}</p></div>)}</div></section>;})}

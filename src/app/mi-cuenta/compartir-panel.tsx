@@ -1,5 +1,9 @@
 "use client";
 
+import { useNotificaciones } from "../notificaciones/proveedor";
+import { exito, errorAviso, resultadoAviso } from "../notificaciones/modelo";
+import { centimos } from "./finanzas";
+
 import { useState, type FormEvent } from "react";
 import { Users, UserPlus, LogOut, Pencil } from "lucide-react";
 import { rolesCuenta, type Cuenta, type InvitacionCuenta, type MiembroCuenta } from "./finanzas";
@@ -12,20 +16,19 @@ const secundario = "min-h-10 rounded-lg border border-emerald-900/25 px-3 text-s
 
 export function InvitacionesRecibidas({ invitaciones }: { invitaciones: InvitacionCuenta[] }) {
   const [ocupado, setOcupado] = useState(false);
-  const [mensaje, setMensaje] = useState("");
+  const { avisar } = useNotificaciones();
   async function resolver(id: string, aceptar: boolean) {
     setOcupado(true);
     try {
       const error = await (aceptar ? aceptarInvitacion(id) : cancelarInvitacion(id));
-      setMensaje(error || (aceptar ? "Cuenta compartida aceptada." : "Invitación rechazada."));
-    } catch { setMensaje("No se pudo completar la operación."); }
+      avisar(resultadoAviso(error, exito(aceptar ? "Cuenta compartida aceptada" : "Invitación rechazada")));
+    } catch { avisar(errorAviso("No se pudo completar la operación.")); }
     finally { setOcupado(false); }
   }
-  if (!invitaciones.length && !mensaje) return null;
+  if (!invitaciones.length) return null;
   return (
     <section className="space-y-3 rounded-2xl border border-emerald-900/15 bg-white p-4">
       <h2 className="font-bold">Invitaciones recibidas</h2>
-      {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
       {invitaciones.map(i => (
         <div key={i.id} className="flex flex-wrap items-center gap-2 border-t border-emerald-900/10 pt-3">
           <div className="min-w-0 flex-1">
@@ -48,16 +51,16 @@ export function GestionCuenta({ cuenta, miembros, invitaciones, compartirDisponi
   limitesDisponibles: boolean;
 }) {
   const [ocupado, setOcupado] = useState(false);
-  const [mensaje, setMensaje] = useState("");
+  const { avisar } = useNotificaciones();
   const [correo, setCorreo] = useState("");
   const [rol, setRol] = useState("co_owner");
   async function ejecutar(accion: () => Promise<string>, exito: string) {
     setOcupado(true);
     try {
       const error = await accion();
-      setMensaje(error || exito);
+      avisar(resultadoAviso(error, {tipo:"exito",titulo:exito}));
       return !error;
-    } catch { setMensaje("No se pudo completar la operación."); return false; }
+    } catch { avisar(errorAviso("No se pudo completar la operación.")); return false; }
     finally { setOcupado(false); }
   }
   async function invitar(evento: FormEvent<HTMLFormElement>) {
@@ -67,7 +70,8 @@ export function GestionCuenta({ cuenta, miembros, invitaciones, compartirDisponi
   async function editar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     const form = new FormData(evento.currentTarget);
-    await ejecutar(() => editarDatosCuenta(cuenta.id, form), "Datos de la cuenta actualizados.");
+    const cambioLimite=form.has("limiteCredito")&&centimos(String(form.get("limiteCredito")))!==cuenta.credit_limit_cents;
+    await ejecutar(() => editarDatosCuenta(cuenta.id, form), cambioLimite?"Datos y límite de crédito actualizados.":"Datos de la cuenta actualizados.");
   }
 
   return (
@@ -141,8 +145,8 @@ export function GestionCuenta({ cuenta, miembros, invitaciones, compartirDisponi
           if (window.confirm("¿Abandonar esta cuenta compartida? Se quitará tu acceso, pero no se borrarán sus movimientos.")) void ejecutar(() => abandonarCuenta(cuenta.id), "Has abandonado la cuenta.");
         }}><LogOut className="mr-1 inline size-4" aria-hidden="true"/>Abandonar cuenta</button>
       )}
-      {mensaje && <p role="status" className="break-words text-sm">{mensaje}</p>}
     </div>
   );
 }
+
 

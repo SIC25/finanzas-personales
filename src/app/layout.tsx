@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import { ProveedorNotificaciones } from "./notificaciones/proveedor";
+import { AvisosRuta } from "./notificaciones/avisos-ruta";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -10,7 +12,8 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="es-PE">
-      <body>{children}</body>
+      <body><ProveedorNotificaciones>{children}<Suspense fallback={null}><AvisosRuta/></Suspense></ProveedorNotificaciones></body>
     </html>
   );
 }
+
