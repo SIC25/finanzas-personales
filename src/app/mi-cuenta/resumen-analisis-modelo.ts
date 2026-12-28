@@ -1,9 +1,10 @@
-import { archivadaAlCorte, calcularSaldos, esMovimientoDeResultado, estadoCredito, periodoResumen, resumenMensual, type Cuenta, type Categoria, type Moneda, type Movimiento } from "./finanzas.ts";
+import { archivadaAlCorte, calcularSaldos, esMovimientoDeResultado, importeResultado, estadoCredito, periodoResumen, resumenMensual, type Cuenta, type Categoria, type Moneda, type Movimiento } from "./finanzas.ts";
 import { desplazarMes, tendenciaResumen } from "./resumen-graficos-modelo.ts";
 import { capitalPorCobrar, type Pago, type Prestamo } from "./prestamos-modelo.ts";
+import { totalesDeudas, type Deuda, type AbonoDeuda } from "./deudas-modelo.ts";
 import type { Recurrente } from "./gestion-modelo.ts";
 
-export const vistasResumen = ["general", "ingresos", "gastos", "ahorro", "tarjetas", "prestamos"] as const;
+export const vistasResumen = ["general", "ingresos", "gastos", "ahorro", "tarjetas", "prestamos", "deudas"] as const;
 export type VistaResumen = typeof vistasResumen[number];
 export function validarVistaResumen(valor: unknown): VistaResumen {
   return typeof valor === "string" && vistasResumen.some(v => v === valor) ? valor as VistaResumen : "general";
@@ -16,7 +17,7 @@ export type FilaAnalisis = { id: string; nombre: string; valor: number };
 export function movimientosDelPeriodo(cuentas: Cuenta[], movimientos: Movimiento[], moneda: Moneda, corte: string) {
   const ids = new Set(cuentas.filter(c => c.currency === moneda).map(c => c.id));
   return movimientos.filter(m => ids.has(m.account_id) && esMovimientoDeResultado(m) &&
-    m.occurred_on.startsWith(corte.slice(0, 7)) && m.occurred_on <= corte);
+    m.occurred_on.startsWith(corte.slice(0, 7)) && m.occurred_on <= corte).map(m=>({...m,amount_cents:importeResultado(m)}));
 }
 function agrupar(movimientos: Movimiento[], clave: (m: Movimiento) => string, nombre: (m: Movimiento) => string): FilaAnalisis[] {
   const filas = new Map<string, FilaAnalisis>();
@@ -61,7 +62,7 @@ export function analizarFlujos(cuentas: Cuenta[], movimientos: Movimiento[], cat
   const clave = (m: Pick<Movimiento, "account_id" | "category_id" | "movement_type" | "amount_cents" | "description">) =>
     JSON.stringify([m.account_id, m.category_id, m.movement_type, m.amount_cents, (m.description ?? "").trim()]);
   const coincidencias = new Set(reglas.map(clave));
-  const recurrenteEstimado = delMes.filter(m => coincidencias.has(clave(m))).reduce((s,m)=>s+m.amount_cents,0);
+  const recurrenteEstimado = delMes.filter(m => !m.debt_component && !m.debt_reserved_cents && coincidencias.has(clave(m))).reduce((s,m)=>s+m.amount_cents,0);
   const total = delMes.reduce((s,m)=>s+m.amount_cents,0);
   const totalAnterior = delAnterior.reduce((s,m)=>s+m.amount_cents,0);
   return { total, totalAnterior, corteAnterior, cantidad: delMes.length, porCategoria, porCuenta, comparacion, dias,
@@ -72,12 +73,12 @@ export function analizarFlujos(cuentas: Cuenta[], movimientos: Movimiento[], cat
   };
 }
 
-export function tendenciaPatrimonio(cuentas: Cuenta[], movimientos: Movimiento[], categorias: Categoria[], moneda: Moneda, corte: string, incluirArchivada: boolean, prestamos: Prestamo[], pagos: Pago[], cantidad = 6) {
+export function tendenciaPatrimonio(cuentas: Cuenta[], movimientos: Movimiento[], categorias: Categoria[], moneda: Moneda, corte: string, incluirArchivada: boolean, prestamos: Prestamo[], pagos: Pago[], cantidad = 6, deudas:Deuda[]=[], abonos:AbonoDeuda[]=[]) {
   const seleccionadas = cuentas.filter(c => c.currency === moneda);
   const ids = seleccionadas.map(c => c.id);
   return tendenciaResumen(seleccionadas, movimientos, categorias, moneda, corte, incluirArchivada, cantidad).map(r => ({
     ...r, balance: r.ingresos - r.gastos, tasa: r.ingresos > 0 ? (r.ingresos - r.gastos) / r.ingresos * 100 : null,
-    patrimonio: r.saldo - r.deuda + r.saldoFavor + capitalPorCobrar(ids, prestamos, pagos, r.corte),
+    patrimonio: r.saldo - r.deuda + r.saldoFavor + capitalPorCobrar(ids, prestamos, pagos, r.corte)+totalesDeudas(ids,deudas,abonos,r.corte).neto,
   }));
 }
 export function tarjetaResumen(cuentas: Cuenta[], movimientos: Movimiento[], categorias: Categoria[], moneda: Moneda, corte: string, incluirArchivada: boolean) {

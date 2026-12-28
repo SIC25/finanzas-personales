@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createSupabaseClient } from "../../lib/supabase/server";
 import type { Cuenta, Categoria, Movimiento, MiembroCuenta, InvitacionCuenta } from "./finanzas";
 import type { Prestamo, Cuota, Pago, Aplicacion } from "./prestamos-modelo";
+import type { Deuda, AbonoDeuda, AsignacionDeuda } from "./deudas-modelo";
 import type { CompraCuotas, EstadoCuentaTarjeta } from "./tarjetas-modelo";
 
 export async function cargarDatosFinanzas(incluirCategorias = true, incluirGestion = false) {
@@ -143,6 +144,31 @@ export async function cargarDatosFinanzas(incluirCategorias = true, incluirGesti
       }
     }
   }
+  const deudas:Deuda[]=[],abonosDeuda:AbonoDeuda[]=[];
+  let deudasDisponibles=true;
+  for(let inicio=0;;inicio+=500){
+    const {data,error}=await supabase.rpc("personal_debt_legs").order("id").range(inicio,inicio+499);
+    if(error&&inicio===0&&["42883","PGRST202"].includes(error.code)){deudasDisponibles=false;break;}
+    if(error||!data)throw new Error("No se pudieron cargar los movimientos de deudas.");
+    movimientos.push(...(data as Movimiento[]));if(data.length<500)break;
+  }
+  if(deudasDisponibles){
+    const porId=new Map(movimientos.map(m=>[m.id,m]));
+    for(let inicio=0;;inicio+=500){
+      const {data,error}=await supabase.rpc("debt_movement_allocations").order("movement_id").range(inicio,inicio+499);
+      if(error||!data)throw new Error("No se pudieron cargar los vínculos de deudas.");
+      for(const a of data as AsignacionDeuda[]){const m=porId.get(a.movement_id);if(m){m.debt_reserved_cents=a.reserved_cents;m.metric_amount_cents=Math.max(0,m.amount_cents-a.metric_reduction_cents);}}
+      if(data.length<500)break;
+    }
+    for(const [tabla,destino] of [["personal_debts",deudas],["debt_payment_history",abonosDeuda]] as const){
+      for(let inicio=0;;inicio+=500){
+        const consulta=tabla==="debt_payment_history"?supabase.rpc(tabla):supabase.from(tabla).select("id,account_id,direction,person,concept,notes,kind,principal_cents,started_on,due_on,origin_mode,origin_movement_id,category_id,affects_balance,cancelled,has_receipt,created_at");
+        const {data,error}=await consulta.order("id").range(inicio,inicio+499);
+        if(error||!data)throw new Error("No se pudieron cargar las deudas.");
+        (destino as unknown[]).push(...data);if(data.length<500)break;
+      }
+    }
+  }
   movimientos.sort((a,b) => b.occurred_on.localeCompare(a.occurred_on) || a.id.localeCompare(b.id));
 
   const categorias: Categoria[] = [];
@@ -159,7 +185,7 @@ export async function cargarDatosFinanzas(incluirCategorias = true, incluirGesti
 
   const propias = new Set(cuentas.filter(c => c.access_role === "owner").map(c => c.id));
   return {
-    cuentas, movimientos, categorias, prestamos, cuotasPrestamo, pagosPrestamo, aplicacionesPrestamo, prestamosDisponibles, compartirDisponible, limitesDisponibles, historicosDisponibles, planificacionDisponible, tarjetasAvanzadasDisponibles, comprasCuotas, estadosTarjeta,
+    cuentas, movimientos, categorias, deudas, abonosDeuda, deudasDisponibles, prestamos, cuotasPrestamo, pagosPrestamo, aplicacionesPrestamo, prestamosDisponibles, compartirDisponible, limitesDisponibles, historicosDisponibles, planificacionDisponible, tarjetasAvanzadasDisponibles, comprasCuotas, estadosTarjeta,
     miembros: miembros.filter(m => propias.has(m.account_id)),
     invitacionesPropias: invitaciones.filter(i => propias.has(i.account_id)),
     invitacionesRecibidas: invitaciones.filter(i => !propias.has(i.account_id)),

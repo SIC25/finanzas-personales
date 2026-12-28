@@ -16,13 +16,15 @@ import { FiltrosResumen } from "./filtros-resumen";
 import { ResumenGraficos } from "./resumen-graficos";
 import { monedaResumen } from "./resumen-graficos-modelo";
 import { validarVistaResumen, urlResumen, vistasResumen } from "./resumen-analisis-modelo";
+import { AnalisisDeudas } from "./resumen-deudas";
+import { totalesDeudas } from "./deudas-modelo";
 import { AnalisisFlujos, AnalisisAhorro, AnalisisTarjetas } from "./resumen-especializado";
-import { LayoutDashboard, ArrowDownLeft, ArrowUpRight, PiggyBank, CreditCard, HandCoins } from "lucide-react";
+import { LayoutDashboard, ArrowDownLeft, ArrowUpRight, PiggyBank, CreditCard, HandCoins, ReceiptText } from "lucide-react";
 
 const pestanas = [
   { nombre: "General", icono: LayoutDashboard }, { nombre: "Ingresos", icono: ArrowDownLeft },
   { nombre: "Gastos", icono: ArrowUpRight }, { nombre: "Ahorro", icono: PiggyBank },
-  { nombre: "Tarjetas", icono: CreditCard }, { nombre: "Préstamos", icono: HandCoins },
+  { nombre: "Tarjetas", icono: CreditCard }, { nombre: "Préstamos", icono: HandCoins }, { nombre: "Deudas", icono: ReceiptText },
 ];
 
 type Parametros = Promise<{ cuenta?: string | string[]; mes?: string | string[]; moneda?: string | string[]; vista?: string | string[] }>;
@@ -31,7 +33,7 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
   await connection();
   const hoy = hoyEnLima();
   const params = await searchParams;
-  const { cuentas, movimientos, categorias, planificacionDisponible, tarjetasAvanzadasDisponibles, comprasCuotas, estadosTarjeta, prestamos, pagosPrestamo, cuotasPrestamo, aplicacionesPrestamo, prestamosDisponibles } = await cargarDatosFinanzas();
+  const { cuentas, movimientos, categorias, planificacionDisponible, tarjetasAvanzadasDisponibles, comprasCuotas, estadosTarjeta, deudas, abonosDeuda, deudasDisponibles, prestamos, pagosPrestamo, cuotasPrestamo, aplicacionesPrestamo, prestamosDisponibles } = await cargarDatosFinanzas();
   const plan = planificacionDisponible ? await cargarPlan() : null;
   const vista = validarVistaResumen(params.vista);
   const { mes, corte, esActual } = periodoResumen(params.mes, hoy);
@@ -62,7 +64,7 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
         id: c.id, name: c.name, currency: c.currency, access_role: c.access_role, is_shared: c.is_shared, archived_at: c.archived_at,
       }))} seleccion={seleccion} mes={mes} hoy={hoy} moneda={moneda} vista={vista}/>
       <p className="text-sm text-slate-600">Periodo: <span className="capitalize">{periodo}</span> · hasta el {corte.split("-").reverse().join("/")}</p>
-      <nav aria-label="Análisis del resumen" className="grid grid-cols-3 gap-1.5 rounded-2xl border border-emerald-900/10 bg-white p-2 sm:grid-cols-6">
+      <nav aria-label="Análisis del resumen" className="grid grid-cols-3 gap-1.5 rounded-2xl border border-emerald-900/10 bg-white p-2 sm:grid-cols-4 xl:grid-cols-7">
         {vistasResumen.map((v,i)=>{const {nombre,icono:Icono}=pestanas[i];return <Link key={v} href={urlResumen(seleccion,mes,moneda,v)} prefetch={false} scroll={false} aria-current={vista===v?"page":undefined}
           className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold sm:text-sm ${vista===v?"bg-emerald-800 text-white":"text-slate-700 hover:bg-emerald-50"}`}><Icono aria-hidden="true" className="size-4 shrink-0"/>{nombre}</Link>;})}
       </nav>
@@ -86,6 +88,7 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
               const tituloSaldo = tarjeta
                 ? (saldoCuenta > 0 ? "Saldo a favor" : "Deuda") + (esActual ? " actual" : " al cierre")
                 : archivada ? "Saldo registrado" : esActual ? "Saldo disponible" : "Saldo al cierre";
+              const saldoDeudas=totalesDeudas(g.cuentas.filter(a=>a.currency===r.moneda).map(a=>a.id),deudas,abonosDeuda,corte);
               const comunes = {cuentas:g.cuentas,movimientos,categorias,moneda:r.moneda,corte,incluirArchivada:Boolean(c),plan};
               const indicadores = [
                 { titulo: tituloSaldo, valor: tarjeta ? Math.abs(saldoCuenta) : r.saldoDisponible },
@@ -127,12 +130,14 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
                     </div>
                   )}
                   {prestamosDisponibles && !tarjeta && <Link href="/mi-cuenta/prestamos" className="block rounded-2xl border border-emerald-900/10 bg-white p-4"><h4 className="text-sm font-semibold">Capital de préstamos por cobrar</h4><p className="mt-2 text-xl font-bold tabular-nums">{dinero(capitalPorCobrar(g.cuentas.filter(a=>a.currency===r.moneda).map(a=>a.id),prestamos,pagosPrestamo,corte),r.moneda)}</p><p className="mt-1 text-xs text-emerald-800 underline">Ver préstamos otorgados</p></Link>}
+                  {deudasDisponibles&&<Link href={urlResumen(seleccion,mes,moneda,"deudas")} className="block rounded-2xl border border-emerald-900/10 bg-white p-4"><h4 className="text-sm font-semibold">Deudas pendientes</h4><div className="grid grid-cols-2 gap-4 mt-2"><div><p className="text-xs">Por cobrar</p><p className="text-xl font-bold text-emerald-800">{dinero(saldoDeudas.cobrar,r.moneda)}</p></div><div><p className="text-xs">Por pagar</p><p className="text-xl font-bold text-red-800">{dinero(saldoDeudas.pagar,r.moneda)}</p></div></div><p className="mt-2 text-xs text-emerald-800 underline">Ver análisis de deudas</p></Link>}
                   </>}
                   {(vista==="general"||vista==="prestamos")&&<ResumenGraficos cuentas={g.cuentas} movimientos={movimientos} categorias={categorias} moneda={r.moneda}
                     corte={corte} incluirArchivada={Boolean(c)} prestamosDisponibles={prestamosDisponibles}
-                    prestamos={prestamos} cuotas={cuotasPrestamo} pagos={pagosPrestamo} aplicaciones={aplicacionesPrestamo} vista={vista}/>}
+                    prestamos={prestamos} cuotas={cuotasPrestamo} pagos={pagosPrestamo} aplicaciones={aplicacionesPrestamo} vista={vista} deudas={deudas} abonos={abonosDeuda} deudasDisponibles={deudasDisponibles}/>}
                   {(vista==="ingresos"||vista==="gastos")&&<AnalisisFlujos {...comunes} tipo={vista==="ingresos"?"income":"expense"}/>}
-                  {vista==="ahorro"&&<AnalisisAhorro {...comunes} prestamos={prestamos} pagos={pagosPrestamo}/>}
+                  {vista==="ahorro"&&<AnalisisAhorro {...comunes} prestamos={prestamos} pagos={pagosPrestamo} deudas={deudas} abonos={abonosDeuda}/>}
+                  {vista==="deudas"&&<AnalisisDeudas cuentas={g.cuentas} moneda={r.moneda} corte={corte} deudas={deudas} pagos={abonosDeuda} disponible={deudasDisponibles}/>}
                   {vista==="tarjetas"&&<AnalisisTarjetas {...comunes} compras={comprasCuotas} estados={estadosTarjeta} tarjetasAvanzadasDisponibles={tarjetasAvanzadasDisponibles} esActual={esActual}/>}
                 </section>
               );

@@ -2,6 +2,7 @@ import { dinero, type Cuenta, type Categoria, type Moneda, type Movimiento } fro
 import { distribucionLiquidez, graficosPrestamos } from "./resumen-graficos-modelo";
 import { interesPrestamosPorMes, tendenciaPatrimonio, type VistaResumen } from "./resumen-analisis-modelo";
 import type { Aplicacion, Cuota, Pago, Prestamo } from "./prestamos-modelo";
+import type { Deuda, AbonoDeuda } from "./deudas-modelo";
 import type { ReactNode } from "react";
 
 const VERDE = "#087f5b", ROJO = "#bd3944", MENTA = "#92c8b6", AMBAR = "#d49a30";
@@ -122,11 +123,12 @@ export function Anillo({ segmentos, moneda, etiqueta }: { segmentos: Segmento[];
 type Props = {
   cuentas: Cuenta[]; movimientos: Movimiento[]; categorias: Categoria[];
   moneda: Moneda; corte: string; incluirArchivada: boolean; vista: Extract<VistaResumen, "general" | "prestamos">;
+  deudas?: Deuda[]; abonos?: AbonoDeuda[]; deudasDisponibles?: boolean;
   prestamosDisponibles: boolean; prestamos: Prestamo[]; cuotas: Cuota[]; pagos: Pago[]; aplicaciones: Aplicacion[];
 };
 
-export function ResumenGraficos({ cuentas, movimientos, categorias, moneda, corte, incluirArchivada, prestamosDisponibles, prestamos, cuotas, pagos, aplicaciones, vista }: Props) {
-  const tendencia = vista === "general" ? tendenciaPatrimonio(cuentas, movimientos, categorias, moneda, corte, incluirArchivada, prestamos, pagos) : [];
+export function ResumenGraficos({ cuentas, movimientos, categorias, moneda, corte, incluirArchivada, prestamosDisponibles, prestamos, cuotas, pagos, aplicaciones, vista, deudas=[], abonos=[], deudasDisponibles=false }: Props) {
+  const tendencia = vista === "general" ? tendenciaPatrimonio(cuentas, movimientos, categorias, moneda, corte, incluirArchivada, prestamos, pagos, 6, deudas, abonos) : [];
   const liquidez = distribucionLiquidez(cuentas, movimientos, moneda, corte, incluirArchivada);
   const prest = vista === "prestamos" && prestamosDisponibles ? graficosPrestamos(cuentas, prestamos, cuotas, pagos, aplicaciones, moneda, corte) : null;
   const meses = tendencia.map(m => m.mes);
@@ -162,8 +164,9 @@ export function ResumenGraficos({ cuentas, movimientos, categorias, moneda, cort
         {otras.length > 1 && <details className="mt-3 text-xs"><summary className="cursor-pointer font-semibold text-emerald-800">Ver otras cuentas</summary><ul className="mt-2 space-y-1">{otras.map(s => <li key={s.id} className="flex justify-between gap-2"><span className="break-all">{s.nombre}</span><span className="tabular-nums">{dinero(s.valor, moneda)}</span></li>)}</ul></details>}
         {liquidez.negativos.length > 0 && <div className="mt-3 rounded-xl bg-red-50 p-3 text-xs text-red-900"><p className="font-semibold">Saldos negativos (fuera del gráfico)</p><ul className="mt-2 space-y-1">{liquidez.negativos.map(s => <li key={s.id} className="flex justify-between gap-2"><span className="break-all">{s.nombre}</span><span>{dinero(s.valor, moneda)}</span></li>)}</ul><p className="mt-2 border-t border-red-200 pt-2 font-semibold">Saldo neto: {dinero(liquidez.saldoNeto, moneda)}</p></div>}
       </Panel>
-      <Panel titulo="Evolución del patrimonio registrado" subtitulo="Saldo de dinero menos deuda de tarjetas, más saldo a favor y capital pendiente de préstamos; no incluye intereses futuros ni metas de seguimiento.">
+      <Panel titulo="Evolución del patrimonio registrado" subtitulo="Saldo de dinero menos deuda de tarjetas, más saldo a favor, capital pendiente de préstamos y deudas por cobrar menos deudas por pagar; no incluye intereses futuros ni metas de seguimiento.">
         <GraficoTemporal titulo="Patrimonio" meses={meses} moneda={moneda} tipo="linea" series={[{nombre:"Patrimonio",color:VERDE,valores:tendencia.map(t=>t.patrimonio)}]}/>
+        {!deudasDisponibles&&<p className="mt-2 text-xs text-slate-600">Deudas pendientes no disponibles; el patrimonio no incluye ese balance.</p>}
         {!prestamosDisponibles&&<p className="mt-2 text-xs text-slate-600">Préstamos otorgados no disponibles; el patrimonio no incluye ese capital.</p>}
       </Panel>
       </>}

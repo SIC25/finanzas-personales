@@ -3,6 +3,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeftRight, CalendarDays, Target, ChartColumn, Bell, FileDown } from "lucide-react";
 import { calcularSaldos, dinero, type Cuenta, type Categoria, type Movimiento } from "../finanzas";
+import type { Deuda, AbonoDeuda } from "../deudas-modelo";
 import type { Prestamo as PrestamoOtorgado, Pago } from "../prestamos-modelo";
 import { type Planificacion, type TablaPlan, alertasPlan, gastoPresupuesto, serieAnual, siguienteDia } from "../gestion-modelo";
 import { gestionarFinanzas } from "../gestion-actions";
@@ -45,7 +46,7 @@ function Categorias({categorias,tipo}:{categorias:Categoria[];tipo?:"income"|"ex
 function descargar(nombre:string,blob:Blob){const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=nombre;a.click();setTimeout(()=>URL.revokeObjectURL(url),500);}
 function Barra({valor,max}:{valor:number;max:number}){return <div className="h-2.5 rounded-full bg-emerald-100 overflow-hidden" aria-hidden="true"><div className={`h-full rounded-full ${valor>max?"bg-red-700":"bg-emerald-700"}`} style={{width:`${Math.max(0,Math.min(100,max?valor/max*100:0))}%`}}/></div>;}
 const pestanas=[{id:"operaciones",nombre:"Operaciones",Icono:ArrowLeftRight},{id:"plan",nombre:"Planificación",Icono:Target},{id:"agenda",nombre:"Agenda",Icono:CalendarDays},{id:"reportes",nombre:"Reportes",Icono:ChartColumn}] as const;
-export function GestionPanel({cuentas,movimientos,categorias,plan,hoy,notificaciones,prestamos,pagosPrestamo}:{cuentas:Cuenta[];movimientos:Movimiento[];categorias:Categoria[];plan:Planificacion;hoy:string;notificaciones:boolean;prestamos:PrestamoOtorgado[];pagosPrestamo:Pago[]}){
+export function GestionPanel({cuentas,movimientos,categorias,plan,hoy,notificaciones,prestamos,pagosPrestamo,deudas,abonosDeuda}:{cuentas:Cuenta[];movimientos:Movimiento[];categorias:Categoria[];plan:Planificacion;hoy:string;notificaciones:boolean;prestamos:PrestamoOtorgado[];pagosPrestamo:Pago[];deudas:Deuda[];abonosDeuda:AbonoDeuda[]}){
   const [pestana,setPestana]=useState<typeof pestanas[number]["id"]>("operaciones");
   const activas=cuentas.filter(c=>!c.archived_at);
   const [id,setId]=useState(activas[0]?.id??"");
@@ -61,7 +62,7 @@ export function GestionPanel({cuentas,movimientos,categorias,plan,hoy,notificaci
   const nombre=(id:string)=>cuentas.find(c=>c.id===id)?.name??"Cuenta";
   const catNombre=(id:number)=>categorias.find(c=>c.id===id)?.name??"Categoría";
   const informes=alcance==="todas"?cuentas:cuentas.filter(c=>c.id===alcance);
-  const serie=serieAnual(informes,movimientos,categorias,anio,hoy,prestamos,pagosPrestamo);
+  const serie=serieAnual(informes,movimientos,categorias,anio,hoy,prestamos,pagosPrestamo,deudas,abonosDeuda);
   const resumenFilas:(string|number)[][]=[["Mes","Moneda","Ingresos","Gastos","Balance","Patrimonio registrado"],...serie.map(r=>[r.mes,r.moneda,r.ingresos/100,r.gastos/100,r.balance/100,r.patrimonio/100])];
   const filas=filasMovimientos(informes,movimientos.filter(m=>m.occurred_on.startsWith(anio+"-")&&m.occurred_on<=hoy),categorias);
   const b=propias.find(a=>a.id===destino&&a.id!==cuenta?.id);
@@ -140,7 +141,7 @@ export function GestionPanel({cuentas,movimientos,categorias,plan,hoy,notificaci
     {pestana==="reportes"&&<div className="space-y-4" id="reporte-financiero">
       <Caja titulo="Reporte anual">
         <div className="grid gap-3 sm:grid-cols-2 print:hidden"><Campo label="Año"><select className={campo} value={anio} onChange={e=>setAnio(e.target.value)}>{Array.from(new Set([hoy.slice(0,4),...cuentas.map(c=>c.opened_on.slice(0,4)),...movimientos.map(m=>m.occurred_on.slice(0,4))])).sort().reverse().map(y=><option key={y}>{y}</option>)}</select></Campo><Campo label="Cuenta"><select className={campo} value={alcance} onChange={e=>setAlcance(e.target.value)}><option value="todas">Todas las cuentas</option>{cuentas.map(c=><option key={c.id} value={c.id}>{c.name} · {c.currency}</option>)}</select></Campo></div>
-        <p className="text-sm text-slate-600">Año {anio}{alcance!=="todas"?" · "+nombre(alcance):" · Todas las cuentas"}. El patrimonio mostrado es saldo registrado menos deuda de tarjetas, más saldos a favor y capital pendiente de préstamos otorgados; no incluye intereses futuros, metas o deudas de seguimiento manual.</p>
+        <p className="text-sm text-slate-600">Año {anio}{alcance!=="todas"?" · "+nombre(alcance):" · Todas las cuentas"}. El patrimonio mostrado es saldo registrado menos deuda de tarjetas, más saldos a favor y capital pendiente de préstamos otorgados y deudas por cobrar menos deudas por pagar; no incluye intereses futuros, metas o deudas de seguimiento manual.</p>
         <div className="flex flex-wrap gap-2 print:hidden"><button className={secundario} onClick={()=>descargar("movimientos-"+anio+".csv",new Blob([csvSeguro(filas)],{type:"text/csv;charset=utf-8"}))}><FileDown className="inline size-4"/> CSV</button><button className={secundario} onClick={()=>{const bytes=crearXlsx(filas);descargar("movimientos-"+anio+".xlsx",new Blob([new Uint8Array(bytes).buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));}}>Excel</button><button className={secundario} onClick={()=>descargar("resumen-"+anio+".csv",new Blob([csvSeguro(resumenFilas)],{type:"text/csv;charset=utf-8"}))}>Resumen CSV</button><button className={secundario} onClick={()=>descargar("resumen-"+anio+".xlsx",new Blob([new Uint8Array(crearXlsx(resumenFilas)).buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}))}>Resumen Excel</button><button className={secundario} onClick={()=>window.print()}>Imprimir / PDF</button></div>
       </Caja>
       {(["PEN","USD","EUR"] as const).map(monedaReporte=>{const rows=serie.filter(r=>r.moneda===monedaReporte);if(!rows.length)return null;const max=Math.max(1,...rows.flatMap(r=>[r.ingresos,r.gastos]));return <Caja key={monedaReporte} titulo={`Evolución mensual · ${monedaReporte}`}>

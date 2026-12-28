@@ -1,5 +1,6 @@
-import { fechaValida, monedas, resumenMensual, periodoResumen, type Cuenta, type Categoria, type Movimiento, type Moneda } from "./finanzas.ts";
+import { esMovimientoDeResultado, importeResultado, fechaValida, monedas, resumenMensual, periodoResumen, type Cuenta, type Categoria, type Movimiento, type Moneda } from "./finanzas.ts";
 
+import { totalesDeudas, type Deuda, type AbonoDeuda } from "./deudas-modelo.ts";
 import { capitalPorCobrar, type Prestamo as PrestamoOtorgado, type Pago } from "./prestamos-modelo.ts";
 
 export type Transferencia = { id:string; source_id:string; destination_id:string; source_cents:number; destination_cents:number; occurred_on:string; description:string|null };
@@ -13,7 +14,7 @@ export type Planificacion = { balance_adjustments:Ajuste[]; transfers:Transferen
 export const tablasPlan = ["transfers","balance_adjustments","budgets","savings_goals","recurring_movements","loan_plans","card_cycles"] as const;
 export type TablaPlan = typeof tablasPlan[number];
 export function gastoPresupuesto(p:Presupuesto,movimientos:Movimiento[],hoy:string) {
-  return movimientos.filter(m=>!m.transfer_id && !m.adjustment_id && m.account_id===p.account_id && m.category_id===p.category_id && m.movement_type==="expense" && m.occurred_on.startsWith(p.month.slice(0,7)) && m.occurred_on<=hoy).reduce((s,m)=>s+m.amount_cents,0);
+  return movimientos.filter(m=>esMovimientoDeResultado(m) && m.account_id===p.account_id && m.category_id===p.category_id && m.movement_type==="expense" && m.occurred_on.startsWith(p.month.slice(0,7)) && m.occurred_on<=hoy).reduce((s,m)=>s+importeResultado(m),0);
 }
 export function siguienteDia(hoy:string,dia:number) {
   const [y,m]=hoy.split("-").map(Number);
@@ -27,11 +28,11 @@ export function siguienteDia(hoy:string,dia:number) {
 export function diasRestantes(hoy:string,fecha:string) {
   return Math.round((Date.parse(fecha+"T00:00:00Z")-Date.parse(hoy+"T00:00:00Z"))/86400000);
 }
-export function serieAnual(cuentas:Cuenta[],movimientos:Movimiento[],categorias:Categoria[],anio:string,hoy:string,prestamos:PrestamoOtorgado[]=[],pagos:Pago[]=[]) {
+export function serieAnual(cuentas:Cuenta[],movimientos:Movimiento[],categorias:Categoria[],anio:string,hoy:string,prestamos:PrestamoOtorgado[]=[],pagos:Pago[]=[],deudas:Deuda[]=[],abonos:AbonoDeuda[]=[]) {
   return Array.from({length:12},(_,i)=>anio+"-"+String(i+1).padStart(2,"0"))
     .filter(m=>m<=hoy.slice(0,7)).flatMap(m=>{
       const corte=periodoResumen(m,hoy).corte;
-      return resumenMensual(cuentas,movimientos,categorias,corte).map(r=>({ mes:m,...r, patrimonio:r.saldoDisponible-r.deuda+r.saldoFavor+capitalPorCobrar(cuentas.filter(c=>c.currency===r.moneda).map(c=>c.id),prestamos,pagos,corte) }));
+      return resumenMensual(cuentas,movimientos,categorias,corte).map(r=>({ mes:m,...r, patrimonio:r.saldoDisponible-r.deuda+r.saldoFavor+capitalPorCobrar(cuentas.filter(c=>c.currency===r.moneda).map(c=>c.id),prestamos,pagos,corte)+totalesDeudas(cuentas.filter(c=>c.currency===r.moneda).map(c=>c.id),deudas,abonos,corte).neto }));
     });
 }
 export function alertasPlan(plan:Planificacion,cuentas:Cuenta[],movimientos:Movimiento[],hoy:string) {
