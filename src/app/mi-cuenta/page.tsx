@@ -13,8 +13,10 @@ import { EstadoFacturacion } from "./estado-facturacion";
 import { EstadoCredito } from "./estado-credito";
 import { capitalPorCobrar, resumenPrestamo, sumarDias } from "./prestamos-modelo";
 import { FiltrosResumen } from "./filtros-resumen";
+import { ResumenGraficos } from "./resumen-graficos";
+import { monedaResumen } from "./resumen-graficos-modelo";
 
-type Parametros = Promise<{ cuenta?: string | string[]; mes?: string | string[] }>;
+type Parametros = Promise<{ cuenta?: string | string[]; mes?: string | string[]; moneda?: string | string[] }>;
 
 async function ResumenFinanciero({ searchParams }: { searchParams: Parametros }) {
   await connection();
@@ -25,7 +27,11 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
   const avisos = plan ? alertasPlan(plan, cuentas.filter(c=>!c.archived_at), movimientos, hoy) : [];
   const { mes, corte, esActual } = periodoResumen(params.mes, hoy);
   // Solo se seleccionan cuentas que Supabase ya autorizó para este usuario.
-  const { seleccion, grupos } = seleccionResumen(cuentas, params.cuenta);
+  const { seleccion, grupos: gruposCuenta } = seleccionResumen(cuentas, params.cuenta);
+  const moneda = monedaResumen(params.moneda, gruposCuenta.flatMap(g => g.cuentas));
+  const grupos = gruposCuenta.map(g => ({
+    ...g, cuentas: g.cuentas.filter(c => moneda === "todas" || c.currency === moneda),
+  })).filter(g => g.cuentas.length > 0);
   const periodo = new Intl.DateTimeFormat("es-PE", {
     month: "long", year: "numeric", timeZone: "UTC",
   }).format(new Date(corte + "T00:00:00Z"));
@@ -42,9 +48,9 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
 
   return (
     <div className="space-y-6">
-      <FiltrosResumen key={`${seleccion}-${mes}`} cuentas={cuentas.map(c => ({
+      <FiltrosResumen key={`${seleccion}-${mes}-${moneda}`} cuentas={cuentas.map(c => ({
         id: c.id, name: c.name, currency: c.currency, access_role: c.access_role, is_shared: c.is_shared, archived_at: c.archived_at,
-      }))} seleccion={seleccion} mes={mes} hoy={hoy}/>
+      }))} seleccion={seleccion} mes={mes} hoy={hoy} moneda={moneda}/>
       <p className="text-sm text-slate-600">Periodo: <span className="capitalize">{periodo}</span> · hasta el {corte.split("-").reverse().join("/")}</p>
       {avisos.length>0&&<section className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><h2 className="font-semibold">Avisos actuales ({avisos.length})</h2><ul className="mt-2 list-disc pl-5 text-sm">{avisos.slice(0,5).map((a,i)=><li key={i}>{a.texto}{a.fecha?" · "+a.fecha:""}</li>)}</ul><Link href="/mi-cuenta/gestion" className="mt-2 inline-block text-sm font-semibold underline">Ver gestión</Link></section>}
       {prestamosDisponibles&&prestamos.some(l=>!l.cancelled&&grupos.some(g=>g.cuentas.some(c=>c.id===l.source_id))&&(()=>{const r=resumenPrestamo(l,cuotasPrestamo,pagosPrestamo,aplicacionesPrestamo,hoy);return r.proxima&&r.proxima<=sumarDias(hoy,7);})())&&<section className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><h2 className="font-semibold">Préstamos: cobros próximos o vencidos</h2><Link href="/mi-cuenta/prestamos" className="text-sm font-semibold underline">Revisar cronogramas</Link></section>}
@@ -130,6 +136,9 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
                       </ul>
                     )}
                   </section>
+                  <ResumenGraficos cuentas={g.cuentas} movimientos={movimientos} categorias={categorias} moneda={r.moneda}
+                    corte={corte} incluirArchivada={Boolean(c)} prestamosDisponibles={prestamosDisponibles}
+                    prestamos={prestamos} cuotas={cuotasPrestamo} pagos={pagosPrestamo} aplicaciones={aplicacionesPrestamo}/>
                 </section>
               );
             })}
