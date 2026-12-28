@@ -11,6 +11,7 @@ import { alertasPlan, gastoPresupuesto } from "./gestion-modelo";
 import { detalleTarjeta } from "./tarjetas-modelo";
 import { EstadoFacturacion } from "./estado-facturacion";
 import { EstadoCredito } from "./estado-credito";
+import { capitalPorCobrar, resumenPrestamo, sumarDias } from "./prestamos-modelo";
 import { FiltrosResumen } from "./filtros-resumen";
 
 type Parametros = Promise<{ cuenta?: string | string[]; mes?: string | string[] }>;
@@ -19,7 +20,7 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
   await connection();
   const hoy = hoyEnLima();
   const params = await searchParams;
-  const { cuentas, movimientos, categorias, planificacionDisponible, tarjetasAvanzadasDisponibles, comprasCuotas, estadosTarjeta } = await cargarDatosFinanzas();
+  const { cuentas, movimientos, categorias, planificacionDisponible, tarjetasAvanzadasDisponibles, comprasCuotas, estadosTarjeta, prestamos, pagosPrestamo, cuotasPrestamo, aplicacionesPrestamo, prestamosDisponibles } = await cargarDatosFinanzas();
   const plan = planificacionDisponible ? await cargarPlan() : null;
   const avisos = plan ? alertasPlan(plan, cuentas.filter(c=>!c.archived_at), movimientos, hoy) : [];
   const { mes, corte, esActual } = periodoResumen(params.mes, hoy);
@@ -46,6 +47,7 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
       }))} seleccion={seleccion} mes={mes} hoy={hoy}/>
       <p className="text-sm text-slate-600">Periodo: <span className="capitalize">{periodo}</span> · hasta el {corte.split("-").reverse().join("/")}</p>
       {avisos.length>0&&<section className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><h2 className="font-semibold">Avisos actuales ({avisos.length})</h2><ul className="mt-2 list-disc pl-5 text-sm">{avisos.slice(0,5).map((a,i)=><li key={i}>{a.texto}{a.fecha?" · "+a.fecha:""}</li>)}</ul><Link href="/mi-cuenta/gestion" className="mt-2 inline-block text-sm font-semibold underline">Ver gestión</Link></section>}
+      {prestamosDisponibles&&prestamos.some(l=>!l.cancelled&&grupos.some(g=>g.cuentas.some(c=>c.id===l.source_id))&&(()=>{const r=resumenPrestamo(l,cuotasPrestamo,pagosPrestamo,aplicacionesPrestamo,hoy);return r.proxima&&r.proxima<=sumarDias(hoy,7);})())&&<section className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><h2 className="font-semibold">Préstamos: cobros próximos o vencidos</h2><Link href="/mi-cuenta/prestamos" className="text-sm font-semibold underline">Revisar cronogramas</Link></section>}
       {grupos.map(g => {
         const c = g.cuenta;
         const archivada = c ? archivadaAlCorte(c, corte) : false;
@@ -103,6 +105,7 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
                       </div>
                     </div>
                   )}
+                  {prestamosDisponibles && !tarjeta && <Link href="/mi-cuenta/prestamos" className="block rounded-2xl border border-emerald-900/10 bg-white p-4"><h4 className="text-sm font-semibold">Capital de préstamos por cobrar</h4><p className="mt-2 text-xl font-bold tabular-nums">{dinero(capitalPorCobrar(g.cuentas.filter(a=>a.currency===r.moneda).map(a=>a.id),prestamos,pagosPrestamo,corte),r.moneda)}</p><p className="mt-1 text-xs text-emerald-800 underline">Ver préstamos otorgados</p></Link>}
                   {presupuestos.length>0&&<section className="rounded-2xl border border-emerald-900/10 bg-white p-5 space-y-3"><h4 className="font-semibold">Presupuestos del mes</h4>{presupuestos.map(p=>{const gasto=gastoPresupuesto(p,movimientos,corte);return <div key={p.id}><p className="flex justify-between gap-2 text-sm"><span>{categorias.find(c=>c.id===p.category_id)?.name??"Categoría"}{!c?" · "+g.cuentas.find(a=>a.id===p.account_id)?.name:""}</span><span>{dinero(gasto,r.moneda)} / {dinero(p.limit_cents,r.moneda)}</span></p><div className="mt-1 h-2 overflow-hidden rounded-full bg-emerald-100"><div className={`h-full rounded-full ${gasto>=p.limit_cents?"bg-red-700":"bg-emerald-700"}`} style={{width:`${Math.min(100,gasto/p.limit_cents*100)}%`}}/></div>{gasto>=p.limit_cents&&<p className="text-xs text-red-800">Límite alcanzado</p>}</div>;})}</section>}
                   <section className="rounded-2xl border border-emerald-900/10 bg-white p-5 sm:p-6">
                     <h4 className="text-lg font-semibold">Gastos por categoría</h4>

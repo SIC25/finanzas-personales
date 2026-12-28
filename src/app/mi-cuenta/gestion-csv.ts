@@ -29,7 +29,7 @@ export const columnasCSV=["fecha","tipo","categoria","importe","descripcion","af
 export function filasMovimientos(cuentas:Cuenta[],movimientos:Movimiento[],categorias:Categoria[]) {
   const c=new Map(cuentas.map(a=>[a.id,a]));const n=new Map(categorias.map(a=>[a.id,a.name]));
   return [Array.from(columnasCSV),...movimientos.filter(m=>c.has(m.account_id)).map(m=>[
-    m.occurred_on,m.transfer_id?"transferencia":m.adjustment_id?"ajuste":m.movement_type==="income"?"ingreso":"gasto",m.transfer_id?"Transferencia":m.adjustment_id?"Ajuste":n.get(m.category_id)??"Sin categoría",
+    m.occurred_on,m.loan_component?"préstamo":m.transfer_id?"transferencia":m.adjustment_id?"ajuste":m.movement_type==="income"?"ingreso":"gasto",m.transfer_id?"Transferencia":m.adjustment_id?"Ajuste":n.get(m.category_id)??"Sin categoría",
     m.amount_cents/100,m.description??"",m.affects_balance!==false?"sí":"no",c.get(m.account_id)!.name,c.get(m.account_id)!.currency
   ])];
 }

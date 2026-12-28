@@ -35,7 +35,7 @@ async function PanelPrivado({ children }: { children: ReactNode }) {
         <NavegacionCuenta />
       </aside>
 
-      <main className="mx-auto w-full max-w-7xl px-4 pb-28 pt-6 sm:px-8 lg:px-10 lg:py-10">
+      <main className="mx-auto w-full max-w-7xl px-4 pb-44 pt-6 sm:px-8 lg:px-10 lg:py-10">
         {children}
       </main>
     </div>
