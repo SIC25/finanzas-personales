@@ -7,7 +7,7 @@ import {
   periodoResumen, rolesCuenta, resumenMensual, seleccionResumen,
 } from "./finanzas";
 import { cargarPlan } from "./gestion-datos";
-import { alertasPlan, gastoPresupuesto } from "./gestion-modelo";
+import { alertasPlan } from "./gestion-modelo";
 import { detalleTarjeta } from "./tarjetas-modelo";
 import { EstadoFacturacion } from "./estado-facturacion";
 import { EstadoCredito } from "./estado-credito";
@@ -15,8 +15,17 @@ import { capitalPorCobrar, resumenPrestamo, sumarDias } from "./prestamos-modelo
 import { FiltrosResumen } from "./filtros-resumen";
 import { ResumenGraficos } from "./resumen-graficos";
 import { monedaResumen } from "./resumen-graficos-modelo";
+import { validarVistaResumen, urlResumen, vistasResumen } from "./resumen-analisis-modelo";
+import { AnalisisFlujos, AnalisisAhorro, AnalisisTarjetas } from "./resumen-especializado";
+import { LayoutDashboard, ArrowDownLeft, ArrowUpRight, PiggyBank, CreditCard, HandCoins } from "lucide-react";
 
-type Parametros = Promise<{ cuenta?: string | string[]; mes?: string | string[]; moneda?: string | string[] }>;
+const pestanas = [
+  { nombre: "General", icono: LayoutDashboard }, { nombre: "Ingresos", icono: ArrowDownLeft },
+  { nombre: "Gastos", icono: ArrowUpRight }, { nombre: "Ahorro", icono: PiggyBank },
+  { nombre: "Tarjetas", icono: CreditCard }, { nombre: "Préstamos", icono: HandCoins },
+];
+
+type Parametros = Promise<{ cuenta?: string | string[]; mes?: string | string[]; moneda?: string | string[]; vista?: string | string[] }>;
 
 async function ResumenFinanciero({ searchParams }: { searchParams: Parametros }) {
   await connection();
@@ -24,7 +33,7 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
   const params = await searchParams;
   const { cuentas, movimientos, categorias, planificacionDisponible, tarjetasAvanzadasDisponibles, comprasCuotas, estadosTarjeta, prestamos, pagosPrestamo, cuotasPrestamo, aplicacionesPrestamo, prestamosDisponibles } = await cargarDatosFinanzas();
   const plan = planificacionDisponible ? await cargarPlan() : null;
-  const avisos = plan ? alertasPlan(plan, cuentas.filter(c=>!c.archived_at), movimientos, hoy) : [];
+  const vista = validarVistaResumen(params.vista);
   const { mes, corte, esActual } = periodoResumen(params.mes, hoy);
   // Solo se seleccionan cuentas que Supabase ya autorizó para este usuario.
   const { seleccion, grupos: gruposCuenta } = seleccionResumen(cuentas, params.cuenta);
@@ -32,6 +41,7 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
   const grupos = gruposCuenta.map(g => ({
     ...g, cuentas: g.cuentas.filter(c => moneda === "todas" || c.currency === moneda),
   })).filter(g => g.cuentas.length > 0);
+  const avisos = plan ? alertasPlan(plan, grupos.flatMap(g=>g.cuentas).filter(c=>!c.archived_at), movimientos, hoy) : [];
   const periodo = new Intl.DateTimeFormat("es-PE", {
     month: "long", year: "numeric", timeZone: "UTC",
   }).format(new Date(corte + "T00:00:00Z"));
@@ -48,12 +58,16 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
 
   return (
     <div className="space-y-6">
-      <FiltrosResumen key={`${seleccion}-${mes}-${moneda}`} cuentas={cuentas.map(c => ({
+      <FiltrosResumen key={`${seleccion}-${mes}-${moneda}-${vista}`} cuentas={cuentas.map(c => ({
         id: c.id, name: c.name, currency: c.currency, access_role: c.access_role, is_shared: c.is_shared, archived_at: c.archived_at,
-      }))} seleccion={seleccion} mes={mes} hoy={hoy} moneda={moneda}/>
+      }))} seleccion={seleccion} mes={mes} hoy={hoy} moneda={moneda} vista={vista}/>
       <p className="text-sm text-slate-600">Periodo: <span className="capitalize">{periodo}</span> · hasta el {corte.split("-").reverse().join("/")}</p>
-      {avisos.length>0&&<section className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><h2 className="font-semibold">Avisos actuales ({avisos.length})</h2><ul className="mt-2 list-disc pl-5 text-sm">{avisos.slice(0,5).map((a,i)=><li key={i}>{a.texto}{a.fecha?" · "+a.fecha:""}</li>)}</ul><Link href="/mi-cuenta/gestion" className="mt-2 inline-block text-sm font-semibold underline">Ver gestión</Link></section>}
-      {prestamosDisponibles&&prestamos.some(l=>!l.cancelled&&grupos.some(g=>g.cuentas.some(c=>c.id===l.source_id))&&(()=>{const r=resumenPrestamo(l,cuotasPrestamo,pagosPrestamo,aplicacionesPrestamo,hoy);return r.proxima&&r.proxima<=sumarDias(hoy,7);})())&&<section className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><h2 className="font-semibold">Préstamos: cobros próximos o vencidos</h2><Link href="/mi-cuenta/prestamos" className="text-sm font-semibold underline">Revisar cronogramas</Link></section>}
+      <nav aria-label="Análisis del resumen" className="grid grid-cols-3 gap-1.5 rounded-2xl border border-emerald-900/10 bg-white p-2 sm:grid-cols-6">
+        {vistasResumen.map((v,i)=>{const {nombre,icono:Icono}=pestanas[i];return <Link key={v} href={urlResumen(seleccion,mes,moneda,v)} prefetch={false} scroll={false} aria-current={vista===v?"page":undefined}
+          className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold sm:text-sm ${vista===v?"bg-emerald-800 text-white":"text-slate-700 hover:bg-emerald-50"}`}><Icono aria-hidden="true" className="size-4 shrink-0"/>{nombre}</Link>;})}
+      </nav>
+      {vista==="general"&&avisos.length>0&&<section className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><h2 className="font-semibold">Avisos actuales ({avisos.length})</h2><ul className="mt-2 list-disc pl-5 text-sm">{avisos.slice(0,5).map((a,i)=><li key={i}>{a.texto}{a.fecha?" · "+a.fecha:""}</li>)}</ul><Link href="/mi-cuenta/gestion" className="mt-2 inline-block text-sm font-semibold underline">Ver gestión</Link></section>}
+      {(vista==="general"||vista==="prestamos")&&prestamosDisponibles&&prestamos.some(l=>!l.cancelled&&grupos.some(g=>g.cuentas.some(c=>c.id===l.source_id))&&(()=>{const r=resumenPrestamo(l,cuotasPrestamo,pagosPrestamo,aplicacionesPrestamo,hoy);return r.proxima&&r.proxima<=sumarDias(hoy,7);})())&&<section className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><h2 className="font-semibold">Préstamos: cobros próximos o vencidos</h2><Link href="/mi-cuenta/prestamos" className="text-sm font-semibold underline">Revisar cronogramas</Link></section>}
       {grupos.map(g => {
         const c = g.cuenta;
         const archivada = c ? archivadaAlCorte(c, corte) : false;
@@ -72,7 +86,7 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
               const tituloSaldo = tarjeta
                 ? (saldoCuenta > 0 ? "Saldo a favor" : "Deuda") + (esActual ? " actual" : " al cierre")
                 : archivada ? "Saldo registrado" : esActual ? "Saldo disponible" : "Saldo al cierre";
-              const presupuestos = plan?.budgets.filter(p=>p.month.slice(0,7)===mes&&g.cuentas.some(a=>a.id===p.account_id&&a.currency===r.moneda))??[];
+              const comunes = {cuentas:g.cuentas,movimientos,categorias,moneda:r.moneda,corte,incluirArchivada:Boolean(c),plan};
               const indicadores = [
                 { titulo: tituloSaldo, valor: tarjeta ? Math.abs(saldoCuenta) : r.saldoDisponible },
                 { titulo: "Ingresos del mes", valor: r.ingresos },
@@ -82,6 +96,7 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
               return (
                 <section key={r.moneda} aria-label={`Resumen en ${r.moneda}`} className="space-y-4">
                   <h3 className="text-lg font-bold">{r.moneda}</h3>
+                  {vista==="general"&&<>
                   <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                     {indicadores.map(({ titulo, valor }, index) => (
                       <div key={titulo} className={`min-w-0 rounded-2xl border border-emerald-900/10 p-4 ${index === 0 ? "bg-[#063d2e] text-white" : "bg-white"}`}>
@@ -112,33 +127,13 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
                     </div>
                   )}
                   {prestamosDisponibles && !tarjeta && <Link href="/mi-cuenta/prestamos" className="block rounded-2xl border border-emerald-900/10 bg-white p-4"><h4 className="text-sm font-semibold">Capital de préstamos por cobrar</h4><p className="mt-2 text-xl font-bold tabular-nums">{dinero(capitalPorCobrar(g.cuentas.filter(a=>a.currency===r.moneda).map(a=>a.id),prestamos,pagosPrestamo,corte),r.moneda)}</p><p className="mt-1 text-xs text-emerald-800 underline">Ver préstamos otorgados</p></Link>}
-                  {presupuestos.length>0&&<section className="rounded-2xl border border-emerald-900/10 bg-white p-5 space-y-3"><h4 className="font-semibold">Presupuestos del mes</h4>{presupuestos.map(p=>{const gasto=gastoPresupuesto(p,movimientos,corte);return <div key={p.id}><p className="flex justify-between gap-2 text-sm"><span>{categorias.find(c=>c.id===p.category_id)?.name??"Categoría"}{!c?" · "+g.cuentas.find(a=>a.id===p.account_id)?.name:""}</span><span>{dinero(gasto,r.moneda)} / {dinero(p.limit_cents,r.moneda)}</span></p><div className="mt-1 h-2 overflow-hidden rounded-full bg-emerald-100"><div className={`h-full rounded-full ${gasto>=p.limit_cents?"bg-red-700":"bg-emerald-700"}`} style={{width:`${Math.min(100,gasto/p.limit_cents*100)}%`}}/></div>{gasto>=p.limit_cents&&<p className="text-xs text-red-800">Límite alcanzado</p>}</div>;})}</section>}
-                  <section className="rounded-2xl border border-emerald-900/10 bg-white p-5 sm:p-6">
-                    <h4 className="text-lg font-semibold">Gastos por categoría</h4>
-                    {r.categorias.length === 0 ? (
-                      <p className="mt-4 text-sm text-slate-600">No hay gastos registrados durante este periodo en {r.moneda}.</p>
-                    ) : (
-                      <ul className="mt-4 space-y-4">
-                        {r.categorias.map(categoria => {
-                          const porcentaje = categoria.importe / r.gastos * 100;
-                          return (
-                            <li key={categoria.id}>
-                              <div className="flex flex-wrap justify-between gap-2 text-sm">
-                                <span className="font-medium">{categoria.nombre}</span>
-                                <span className="tabular-nums">{dinero(categoria.importe, r.moneda)} · {porcentaje.toFixed(1)}%</span>
-                              </div>
-                              <div aria-hidden="true" className="mt-2 h-2 overflow-hidden rounded-full bg-emerald-100">
-                                <div className="h-full rounded-full bg-emerald-700" style={{ width: `${porcentaje}%` }}/>
-                              </div>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </section>
-                  <ResumenGraficos cuentas={g.cuentas} movimientos={movimientos} categorias={categorias} moneda={r.moneda}
+                  </>}
+                  {(vista==="general"||vista==="prestamos")&&<ResumenGraficos cuentas={g.cuentas} movimientos={movimientos} categorias={categorias} moneda={r.moneda}
                     corte={corte} incluirArchivada={Boolean(c)} prestamosDisponibles={prestamosDisponibles}
-                    prestamos={prestamos} cuotas={cuotasPrestamo} pagos={pagosPrestamo} aplicaciones={aplicacionesPrestamo}/>
+                    prestamos={prestamos} cuotas={cuotasPrestamo} pagos={pagosPrestamo} aplicaciones={aplicacionesPrestamo} vista={vista}/>}
+                  {(vista==="ingresos"||vista==="gastos")&&<AnalisisFlujos {...comunes} tipo={vista==="ingresos"?"income":"expense"}/>}
+                  {vista==="ahorro"&&<AnalisisAhorro {...comunes} prestamos={prestamos} pagos={pagosPrestamo}/>}
+                  {vista==="tarjetas"&&<AnalisisTarjetas {...comunes} compras={comprasCuotas} estados={estadosTarjeta} tarjetasAvanzadasDisponibles={tarjetasAvanzadasDisponibles} esActual={esActual}/>}
                 </section>
               );
             })}

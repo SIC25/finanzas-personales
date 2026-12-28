@@ -174,3 +174,11 @@ El dashboard incluye filtros por cuenta, moneda (PEN, USD o EUR) y periodo. Por 
 - Proyección de cobros: capital e interés pendiente del mes del corte y los seis meses siguientes; vencidos y cuotas posteriores se muestran por separado. Los cortes históricos aplican los cobros registrados hasta esa fecha al cronograma vigente, no a una versión histórica de las fechas renegociadas.
 
 Los gráficos usan los datos ya autorizados por Supabase y presentan valores exactos desplegables. No requieren instalar paquetes ni aplicar otra migración; los dos gráficos de préstamos utilizan la migración de préstamos otorgados existente.
+
+### Pestañas de análisis del dashboard
+
+El resumen conserva los filtros de cuenta, moneda y periodo al cambiar de pestaña (parámetro `vista` en la URL). General muestra indicadores, comparativo mensual, saldos, distribución de efectivo y patrimonio. Ingresos y Gastos muestran categorías/fuentes, cuentas, evolución de seis meses, cinco movimientos principales y comparación frente al periodo anterior (días equivalentes si el corte es parcial). Gastos añade calendario diario, presupuestos y coincidencias estimadas con las reglas de recurrencia. No existe vínculo histórico entre regla y movimiento: «sin coincidencia» no significa gasto variable.
+
+Ahorro muestra balance ingresos menos gastos, tasa sobre ingresos (sin tasa cuando no hay ingresos), evolución de doce meses, metas actuales y patrimonio. Las metas son seguimiento manual, no dinero adicional. Tarjetas muestra deuda, utilización por tarjeta, gastos, categorías y vencimientos bancarios o fechas estimadas de ciclo cuando no hay estado de cuenta. Los límites son los registrados actualmente, incluso al consultar un periodo pasado. Préstamos muestra capital por cobrar, intereses cobrados por mes y acumulados, retorno simple acumulado sobre el capital original (no anualizado ni neto de costos), desglose y proyección de cobros.
+
+Todo usa los datos ya autorizados y las migraciones existentes; los registros históricos alimentan métricas sin alterar saldos. No se agregan dependencias ni migraciones.

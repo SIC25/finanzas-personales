@@ -186,6 +186,11 @@ export function archivadaAlCorte(cuenta: Cuenta, corte: string) {
   return fecha <= corte;
 }
 
+/** Movimientos que representan resultado financiero, no traspasos de capital. */
+export function esMovimientoDeResultado(m: Movimiento) {
+  return !m.transfer_id && !m.adjustment_id && (!m.loan_component || m.loan_component === "interest");
+}
+
 export function resumenMensual(
   cuentas: Cuenta[],
   movimientos: Movimiento[],
@@ -221,7 +226,7 @@ export function resumenMensual(
     }
 
     for (const movimiento of movimientos) {
-      if ((movimiento.loan_component && movimiento.loan_component !== "interest") || movimiento.transfer_id || movimiento.adjustment_id || porCuenta.get(movimiento.account_id)?.currency !== moneda ||
+      if (!esMovimientoDeResultado(movimiento) || porCuenta.get(movimiento.account_id)?.currency !== moneda ||
         !movimiento.occurred_on.startsWith(hoy.slice(0, 7)) ||
         movimiento.occurred_on > hoy) continue;
       if (movimiento.affects_balance === false) tieneHistoricos = true;

@@ -4,17 +4,19 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { rolesCuenta, periodoResumen, monedas, type Cuenta } from "./finanzas";
 import { monedaResumen, type FiltroMoneda } from "./resumen-graficos-modelo";
+import { urlResumen, type VistaResumen } from "./resumen-analisis-modelo";
 
 type Opcion = Pick<Cuenta, "id" | "name" | "currency" | "access_role" | "is_shared" | "archived_at">;
 
 export function FiltrosResumen({
-  cuentas, seleccion, mes, hoy, moneda,
+  cuentas, seleccion, mes, hoy, moneda, vista,
 }: {
   cuentas: Opcion[];
   seleccion: string;
   mes: string;
   hoy: string;
   moneda: FiltroMoneda;
+  vista: VistaResumen;
 }) {
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
@@ -35,8 +37,7 @@ export function FiltrosResumen({
     if (validado.mes !== nuevoMes) return;
     const filtro = monedaResumen(nuevaMoneda, alcance(cuenta));
     setMonedaElegida(filtro);
-    const params = new URLSearchParams({ cuenta, mes: nuevoMes, moneda: filtro });
-    iniciar(() => router.replace(`/mi-cuenta?${params.toString()}`, { scroll: false }));
+    iniciar(() => router.replace(urlResumen(cuenta, nuevoMes, filtro, vista), { scroll: false }));
   }
 
   function opciones(lista: Opcion[]) {
@@ -54,6 +55,7 @@ export function FiltrosResumen({
         actualizar(elegida, mesElegido, monedaElegida);
       }}
       aria-busy={pendiente}>
+      <input type="hidden" name="vista" value={vista}/>
       <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
         Seleccionar cuenta
         <select name="cuenta" className={campo} value={elegida} disabled={pendiente}
