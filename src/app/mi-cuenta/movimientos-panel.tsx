@@ -96,7 +96,7 @@ export function MovimientosPanel({
   const puedeEditar = cuentaActiva !== undefined && cuentaActiva.access_role !== "reader";
   const esAdministrador = cuentaActiva?.access_role === "owner";
   const puedeGestionar = (movimiento: Movimiento) =>
-    puedeEditar && (movimiento.affects_balance !== false || esAdministrador);
+    puedeEditar && !movimiento.transfer_id && !movimiento.adjustment_id && (movimiento.affects_balance !== false || esAdministrador);
 
   const moneda =
     cuentas.find(c => c.id === seleccionada)?.currency ?? "PEN";
@@ -108,7 +108,7 @@ export function MovimientosPanel({
   const filtrados = movimientos.filter(
     movimiento =>
       movimiento.account_id === seleccionada &&
-      (!tipo || movimiento.movement_type === tipo) &&
+      (!tipo || (tipo === "transfer" ? Boolean(movimiento.transfer_id) : tipo === "adjustment" ? Boolean(movimiento.adjustment_id) : !movimiento.transfer_id && !movimiento.adjustment_id && movimiento.movement_type === tipo)) &&
       (
         !periodo ||
         (
@@ -117,7 +117,7 @@ export function MovimientosPanel({
             : movimiento.occurred_on.startsWith(hoy.slice(0, 7))
         )
       ) &&
-      `${movimiento.description ?? ""} ${nombreCategoria(movimiento.category_id)}`
+      `${movimiento.description ?? ""} ${movimiento.adjustment_id ? "Ajuste" : movimiento.transfer_id ? "Transferencia" : nombreCategoria(movimiento.category_id)}`
         .toLocaleLowerCase("es-PE")
         .includes(texto)
   );
@@ -304,7 +304,7 @@ export function MovimientosPanel({
 
               {tipoRegistro &&
                 categorias
-                  .filter(c => c.movement_type === tipoRegistro)
+                  .filter(c => c.movement_type === tipoRegistro && (!c.account_id || c.account_id === cuentaActiva.id) && (!c.archived_at || c.id === editando?.category_id))
                   .map(c => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -421,6 +421,8 @@ export function MovimientosPanel({
               <option value="">Todos los tipos</option>
               <option value="income">Ingresos</option>
               <option value="expense">Gastos</option>
+              <option value="transfer">Transferencias</option>
+              <option value="adjustment">Ajustes de saldo</option>
             </select>
 
             <label className="relative">
@@ -518,7 +520,7 @@ export function MovimientosPanel({
                       ? ArrowDownLeft
                       : ArrowUpRight;
 
-                    const etiqueta = ingreso ? "Ingreso" : "Gasto";
+                    const etiqueta = movimiento.adjustment_id ? "Ajuste" : movimiento.transfer_id ? "Transferencia" : ingreso ? "Ingreso" : "Gasto";
 
                     return (
                       <tr key={movimiento.id}>
@@ -547,7 +549,7 @@ export function MovimientosPanel({
                                 <span className="mt-1 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900">Histórico · sin impacto en saldo</span>
                               )}
                               <p className="break-words text-xs text-slate-600 lg:hidden">
-                                {nombreCategoria(movimiento.category_id)}
+                                {movimiento.adjustment_id ? "Ajuste" : movimiento.transfer_id ? "Transferencia" : nombreCategoria(movimiento.category_id)}
                                 {" · "}
                                 {etiqueta}
                               </p>
@@ -559,7 +561,7 @@ export function MovimientosPanel({
                         </td>
 
                         <td className="hidden break-words px-4 py-3 text-sm lg:table-cell">
-                          {nombreCategoria(movimiento.category_id)}
+                          {movimiento.adjustment_id ? "Ajuste" : movimiento.transfer_id ? "Transferencia" : nombreCategoria(movimiento.category_id)}
                         </td>
 
                         <td className="hidden px-4 py-3 text-sm lg:table-cell">

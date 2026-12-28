@@ -13,6 +13,7 @@ type SearchParams = Promise<{
 }>;
 
 const mensajes = new Map([
+  ["recuperado", "Contraseña actualizada. Inicia sesión con tu nueva contraseña."],
   ["datos", "Revisa el correo y la contraseña."],
   ["registro-error", "No se pudo crear la cuenta. Inténtalo de nuevo."],
   ["ingreso-error", "Revisa tus datos y confirma tu correo antes de ingresar."],

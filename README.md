@@ -9,7 +9,7 @@ Aplicación web personal en español para llevar cuentas, registrar ingresos, ga
 3. Transferencias atómicas entre cuentas propias de la misma moneda.
 4. Dashboard con datos reales y presupuestos mensuales por categoría.
 
-Metas de ahorro, deudas, recurrencias y exportación quedan para entregas posteriores.
+Metas de ahorro, préstamos, recurrencias y exportación están disponibles en Gestión financiera.
 
 ## Reglas de datos
 
@@ -21,7 +21,7 @@ Metas de ahorro, deudas, recurrencias y exportación quedan para entregas poster
 
 ## Flujo de trabajo previsto
 
-- `feature/*` → PR a `develop` para integrar cambios.
+- Trabajar directamente en `develop`, sin ramas de funcionalidades.
 - `develop` → Preview en Vercel después del pipeline.
 - `develop` → PR a `main` para publicar en producción.
 - Los despliegues requieren que pasen lint, tipos, pruebas, compilación y verificaciones de seguridad. Preview y producción usarán credenciales y datos separados.
@@ -59,7 +59,7 @@ El workflow verifica cada PR hacia `develop` o `main` y cada push a esas ramas. 
 
 ## Estado
 
-Autenticación, cuentas, movimientos y resumen mensual con saldos reales. El saldo se calcula desde la apertura más ingresos menos gastos hasta hoy (America/Lima). En tarjetas, la deuda de apertura se trata como un saldo negativo; los gastos aumentan la deuda y los ingresos la reducen. El resumen separa monedas y no convierte divisas automáticamente. Se excluyen las cuentas archivadas del saldo disponible, pero sus movimientos históricos siguen incluidos en los totales del periodo. Las transferencias atómicas, presupuestos y recuperación de acceso siguen pendientes.
+Autenticación, cuentas, movimientos y resumen mensual con saldos reales. El saldo se calcula desde la apertura más ingresos menos gastos hasta hoy (America/Lima). En tarjetas, la deuda de apertura se trata como un saldo negativo; los gastos aumentan la deuda y los ingresos la reducen. El resumen separa monedas y no convierte divisas automáticamente. Se excluyen las cuentas archivadas del saldo disponible, pero sus movimientos históricos siguen incluidos en los totales del periodo. Las transferencias atómicas, presupuestos y recuperación de acceso están disponibles según la configuración y migraciones indicadas abajo.
 
 
 ## Cuentas compartidas
@@ -87,3 +87,52 @@ El crédito utilizado es la deuda actual (apertura + gastos − ingresos registr
 Aplica `supabase/migrations/20261227000300_movimientos_historicos.sql` tras las migraciones anteriores. Todos los movimientos existentes conservan su impacto en el saldo. Al registrar o editar un movimiento, el propietario (administrador) puede desmarcar **Afectar saldo de la cuenta** para registrar ingresos o gastos que ya están contabilizados, incluso de fechas anteriores. Los movimientos históricos se identifican en el listado y cuentan en ingresos, gastos, balance del mes y categorías del dashboard, pero no alteran el saldo actual, los saldos al cierre ni el crédito disponible. Las cifras de saldo histórico, por tanto, no reconstruyen esos movimientos ya contabilizados.
 
 Los copropietarios pueden gestionar movimientos normales y consultar históricos, pero no crear, editar, reclasificar ni eliminar los históricos; los lectores mantienen su acceso de solo lectura. Las políticas RLS de Supabase aplican esta restricción también a peticiones directas a la API.
+
+## Gestión financiera y reportes
+
+Aplica `supabase/migrations/20261227000400_operaciones_planificacion.sql` después de todas las migraciones anteriores. No repitas migraciones ya aplicadas. El menú **Gestión** ofrece:
+
+- **Operaciones:** transferencia entre dos cuentas propias activas, pago de tarjeta desde una cuenta no crediticia e intercambio de moneda con los dos importes reales. Una fila de transferencia registra ambos lados atómicamente. Las transferencias y ajustes no cuentan como ingresos o gastos; el historial muestra el lado autorizado, no los datos de la otra cuenta. La eliminación de una transferencia revierte ambos saldos. Para borrar una cuenta que tenga transferencias vinculadas primero revisa y elimina esas transferencias (afectará a la otra cuenta).
+- **Categorías:** crear, cambiar nombre y archivar categorías propias de una cuenta. Los miembros pueden usarlas en sus movimientos normales y consultar las históricas; solo administra el propietario. Los movimientos con categorías archivadas se conservan.
+- **Conciliación:** registro de una diferencia positiva o negativa con motivo, sin distorsionar ingresos y gastos. El propietario es responsable de verificar la diferencia con el saldo real.
+- **Importación:** CSV UTF-8 de máximo 250 KB y 500 filas, con validación de todas las filas y una escritura atómica. Descarga la plantilla desde Gestión; usa fecha AAAA-MM-DD, tipo ingreso/gasto, nombre de categoría, importe positivo y afecta_saldo sí/no. Las transferencias y ajustes requieren su operación específica. Revisa duplicados antes de confirmar.
+- **Planificación:** presupuestos por mes/cuenta/categoría, progreso de metas y préstamos/cuotas. Los presupuestos usan todos los gastos del mes, incluidos históricos, y muestran alertas en el dashboard. Las metas y préstamos son seguimiento manual, no crean movimientos ni forman parte del patrimonio; registra los pagos reales por separado para evitar duplicados.
+- **Agenda:** recurrencias semanales y mensuales. El propietario confirma cada vencimiento; la base protege contra una confirmación duplicada y avanza la próxima fecha, respetando el día original y el fin de mes. No se crean cargos futuros/automáticos sin confirmación. Configura días de cierre y vencimiento de tarjetas; las fechas son estimaciones del calendario mensual. Avisos actuales hasta siete días antes o vencidos.
+- **Reportes:** comparación mensual, patrimonio registrado, reportes anuales separados por moneda y descarga de movimientos y resumen en CSV y Excel real (.xlsx). **Imprimir / PDF** usa el diálogo de impresión de tu navegador (elige Guardar como PDF).
+- **Recuperación de acceso:** enlace desde el login mediante Supabase Auth y PKCE. Configura `APP_URL`, el envío de correo de Supabase y agrega `http://localhost:3000/auth/recuperacion` y el equivalente de producción a Auth → URL Configuration → Redirect URLs. Abre el correo en el mismo navegador que solicitó el enlace. El correo alternativo del perfil no sustituye el correo verificado de acceso.
+
+### Opcional: avisos por correo
+
+En Gestión → Agenda se puede activar o desactivar el envío por usuario. El proceso solo envía un aviso genérico al correo verificado cuando alguna cuenta propia tenga alertas pendientes. No incluye importes ni detalles de movimientos. El cron de Vercel se programa diariamente a las 14:00 UTC (09:00 Lima). No activa el envío de correos sin configuración y consentimiento. Configura únicamente en el servidor (nunca en variables NEXT_PUBLIC_):
+
+- `SUPABASE_SERVICE_ROLE_KEY`: clave de servicio del entorno de pruebas o producción correspondiente.
+- `CRON_SECRET`: secreto aleatorio largo; Vercel autentica el cron con esta variable.
+- `RESEND_API_KEY`: clave de un proyecto de Resend autorizado.
+- `REMINDER_FROM_EMAIL`: remitente con dominio verificado en Resend.
+- `APP_URL`: URL de ese entorno.
+
+La función SQL reclama como máximo 100 destinatarios diarios y no duplica avisos en el mismo día. Un intento fallido se informa en la respuesta y vuelve a ser elegible el día siguiente. Si no se configura Resend, los avisos internos funcionan igualmente. En local, prueba el endpoint sin credenciales (debe devolver 401), nunca incluyas secretos reales en el repositorio.
+
+### Pruebas locales (PowerShell)
+
+```powershell
+git switch develop
+git pull origin develop
+npm.cmd ci
+npm.cmd run lint
+npm.cmd run typecheck
+npm.cmd run build
+npm.cmd test
+npm.cmd audit --audit-level=high
+npm.cmd run dev
+```
+
+Prueba manual con una base de **prueba**:
+1. Crea una cuenta PEN con S/ 1,000 y una tarjeta con límite S/ 5,000 y deuda S/ 500. Transfiere S/ 200 a la tarjeta; deben quedar S/ 800 y deuda S/ 300, sin sumar un gasto o ingreso. Crea otra cuenta USD con 0; registra una transferencia de S/ 37 a USD 10; los saldos se modifican por separado.
+2. Crea categoría y presupuesto de S/ 100, registra gasto S/ 110 y comprueba la alerta. Registra ajuste de +S/ 5: solo cambia saldo. Registra un gasto histórico: afecta métricas, no saldo.
+3. Crea una recurrencia vencida y confírmala; verifica que avance la fecha y no se duplique. Crea meta, préstamo y fechas de tarjeta y comprueba Agenda.
+4. Descarga CSV, Excel y PDF desde Reportes. Importa la plantilla modificando los datos, confirma que no son duplicados y prueba una fila inválida.
+5. Comparte una cuenta con un copropietario; comprueba que ve el lado de una transferencia, no la cuenta privada contraria, y que no puede gestionar el plan ni los ajustes.
+6. Prueba recuperación de contraseña con un correo de prueba. Activa los recordatorios únicamente si configuraste un servicio de correo de pruebas.
+
+El archivo `supabase/tests/operaciones_planificacion.sql` prueba la migración y sus permisos. Ejecútalo solo en una base aislada.

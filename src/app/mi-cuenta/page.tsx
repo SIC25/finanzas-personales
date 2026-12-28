@@ -6,6 +6,8 @@ import {
   archivadaAlCorte, calcularSaldos, dinero, hoyEnLima,
   periodoResumen, rolesCuenta, resumenMensual, seleccionResumen,
 } from "./finanzas";
+import { cargarPlan } from "./gestion-datos";
+import { alertasPlan, gastoPresupuesto } from "./gestion-modelo";
 import { EstadoCredito } from "./estado-credito";
 import { FiltrosResumen } from "./filtros-resumen";
 
@@ -15,7 +17,9 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
   await connection();
   const hoy = hoyEnLima();
   const params = await searchParams;
-  const { cuentas, movimientos, categorias } = await cargarDatosFinanzas();
+  const { cuentas, movimientos, categorias, planificacionDisponible } = await cargarDatosFinanzas();
+  const plan = planificacionDisponible ? await cargarPlan() : null;
+  const avisos = plan ? alertasPlan(plan, cuentas.filter(c=>!c.archived_at), movimientos, hoy) : [];
   const { mes, corte, esActual } = periodoResumen(params.mes, hoy);
   // Solo se seleccionan cuentas que Supabase ya autorizó para este usuario.
   const { seleccion, grupos } = seleccionResumen(cuentas, params.cuenta);
@@ -39,6 +43,7 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
         id: c.id, name: c.name, currency: c.currency, access_role: c.access_role, is_shared: c.is_shared, archived_at: c.archived_at,
       }))} seleccion={seleccion} mes={mes} hoy={hoy}/>
       <p className="text-sm text-slate-600">Periodo: <span className="capitalize">{periodo}</span> · hasta el {corte.split("-").reverse().join("/")}</p>
+      {avisos.length>0&&<section className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><h2 className="font-semibold">Avisos actuales ({avisos.length})</h2><ul className="mt-2 list-disc pl-5 text-sm">{avisos.slice(0,5).map((a,i)=><li key={i}>{a.texto}{a.fecha?" · "+a.fecha:""}</li>)}</ul><Link href="/mi-cuenta/gestion" className="mt-2 inline-block text-sm font-semibold underline">Ver gestión</Link></section>}
       {grupos.map(g => {
         const c = g.cuenta;
         const archivada = c ? archivadaAlCorte(c, corte) : false;
@@ -57,6 +62,7 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
               const tituloSaldo = tarjeta
                 ? (saldoCuenta > 0 ? "Saldo a favor" : "Deuda") + (esActual ? " actual" : " al cierre")
                 : archivada ? "Saldo registrado" : esActual ? "Saldo disponible" : "Saldo al cierre";
+              const presupuestos = plan?.budgets.filter(p=>p.month.slice(0,7)===mes&&g.cuentas.some(a=>a.id===p.account_id&&a.currency===r.moneda))??[];
               const indicadores = [
                 { titulo: tituloSaldo, valor: tarjeta ? Math.abs(saldoCuenta) : r.saldoDisponible },
                 { titulo: "Ingresos del mes", valor: r.ingresos },
@@ -92,6 +98,7 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
                       </div>
                     </div>
                   )}
+                  {presupuestos.length>0&&<section className="rounded-2xl border border-emerald-900/10 bg-white p-5 space-y-3"><h4 className="font-semibold">Presupuestos del mes</h4>{presupuestos.map(p=>{const gasto=gastoPresupuesto(p,movimientos,corte);return <div key={p.id}><p className="flex justify-between gap-2 text-sm"><span>{categorias.find(c=>c.id===p.category_id)?.name??"Categoría"}{!c?" · "+g.cuentas.find(a=>a.id===p.account_id)?.name:""}</span><span>{dinero(gasto,r.moneda)} / {dinero(p.limit_cents,r.moneda)}</span></p><div className="mt-1 h-2 overflow-hidden rounded-full bg-emerald-100"><div className={`h-full rounded-full ${gasto>=p.limit_cents?"bg-red-700":"bg-emerald-700"}`} style={{width:`${Math.min(100,gasto/p.limit_cents*100)}%`}}/></div>{gasto>=p.limit_cents&&<p className="text-xs text-red-800">Límite alcanzado</p>}</div>;})}</section>}
                   <section className="rounded-2xl border border-emerald-900/10 bg-white p-5 sm:p-6">
                     <h4 className="text-lg font-semibold">Gastos por categoría</h4>
                     {r.categorias.length === 0 ? (

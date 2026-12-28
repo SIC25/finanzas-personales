@@ -86,17 +86,34 @@ export async function cargarDatosFinanzas(incluirCategorias = true, incluirGesti
     if (data.length < 500) break;
   }
 
-  let categorias: Categoria[] = [];
+  let planificacionDisponible = true;
+  for (let inicio = 0; ; inicio += 500) {
+    const { data, error } = await supabase.rpc("transfer_legs").order("occurred_on", { ascending: false }).order("id").range(inicio, inicio + 499);
+    if (error && inicio === 0 && ["42883", "PGRST202"].includes(error.code)) {
+      planificacionDisponible = false;
+      break;
+    }
+    if (error || !data) throw new Error("No se pudieron cargar las transferencias.");
+    movimientos.push(...(data as Movimiento[]));
+    if (data.length < 500) break;
+  }
+  movimientos.sort((a,b) => b.occurred_on.localeCompare(a.occurred_on) || a.id.localeCompare(b.id));
+
+  const categorias: Categoria[] = [];
   if (incluirCategorias) {
-    const { data, error } = await supabase.from("categories")
-      .select("id,movement_type,name").order("id");
-    if (error) throw new Error("No se pudieron cargar las categorías.");
-    categorias = data as Categoria[];
+    for (let inicio = 0; ; inicio += 500) {
+      const { data, error } = await supabase.from("categories")
+        .select(planificacionDisponible ? "id,movement_type,name,account_id,archived_at" : "id,movement_type,name")
+        .order("id").range(inicio, inicio + 499);
+      if (error || !data) throw new Error("No se pudieron cargar las categorías.");
+      categorias.push(...(data as unknown as Categoria[]));
+      if (data.length < 500) break;
+    }
   }
 
   const propias = new Set(cuentas.filter(c => c.access_role === "owner").map(c => c.id));
   return {
-    cuentas, movimientos, categorias, compartirDisponible, limitesDisponibles, historicosDisponibles,
+    cuentas, movimientos, categorias, compartirDisponible, limitesDisponibles, historicosDisponibles, planificacionDisponible,
     miembros: miembros.filter(m => propias.has(m.account_id)),
     invitacionesPropias: invitaciones.filter(i => propias.has(i.account_id)),
     invitacionesRecibidas: invitaciones.filter(i => !propias.has(i.account_id)),

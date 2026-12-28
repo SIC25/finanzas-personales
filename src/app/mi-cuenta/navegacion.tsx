@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, LayoutDashboard, UserRound, Wallet } from "lucide-react";
+import { ArrowLeftRight, LayoutDashboard, UserRound, Wallet, CalendarRange } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -8,6 +8,7 @@ const enlaces = [
   { href: "/mi-cuenta", label: "Resumen", Icono: LayoutDashboard },
   { href: "/mi-cuenta/movimientos", label: "Movimientos", Icono: ArrowLeftRight },
   { href: "/mi-cuenta/cuentas", label: "Cuentas", Icono: Wallet },
+  { href: "/mi-cuenta/gestion", label: "Gestión", Icono: CalendarRange },
   { href: "/mi-cuenta/perfil", label: "Perfil", Icono: UserRound },
 ];
 
@@ -17,7 +18,7 @@ export function NavegacionCuenta() {
   return (
     <nav
       aria-label="Mi cuenta"
-      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 gap-1 border-t border-emerald-900/15 bg-white px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] text-[#112820] lg:static lg:mx-3 lg:grid-cols-1 lg:border-0 lg:bg-transparent lg:p-0 lg:text-white"
+      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 gap-1 border-t border-emerald-900/15 bg-white px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] text-[#112820] lg:static lg:mx-3 lg:grid-cols-1 lg:border-0 lg:bg-transparent lg:p-0 lg:text-white"
     >
       {enlaces.map(({ href, label, Icono }) => {
         const actual = pathname === href;
