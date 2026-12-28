@@ -20,15 +20,15 @@ export function desplazarMes(mes: string, offset: number): string {
 
 export function tendenciaResumen(
   cuentas: Cuenta[], movimientos: Movimiento[], categorias: Categoria[],
-  moneda: Moneda, corte: string, incluirArchivada = false,
+  moneda: Moneda, corte: string, incluirArchivada = false, cantidad = 6,
 ) {
   const seleccionadas = cuentas.filter(c => c.currency === moneda);
   const mes = corte.slice(0, 7);
-  return Array.from({ length: 6 }, (_, i) => {
-    const periodo = desplazarMes(mes, i - 5);
+  return Array.from({ length: cantidad }, (_, i) => {
+    const periodo = desplazarMes(mes, i - cantidad + 1);
     const cierre = periodoResumen(periodo, corte).corte;
     const r = resumenMensual(seleccionadas, movimientos, categorias, cierre, incluirArchivada)[0];
-    return { mes: periodo, corte: cierre, ingresos: r?.ingresos ?? 0, gastos: r?.gastos ?? 0, saldo: r?.saldoDisponible ?? 0 };
+    return { mes: periodo, corte: cierre, ingresos: r?.ingresos ?? 0, gastos: r?.gastos ?? 0, saldo: r?.saldoDisponible ?? 0, deuda: r?.deuda ?? 0, saldoFavor: r?.saldoFavor ?? 0 };
   });
 }
 

@@ -1,5 +1,6 @@
 import { dinero, type Cuenta, type Categoria, type Moneda, type Movimiento } from "./finanzas";
-import { distribucionLiquidez, graficosPrestamos, tendenciaResumen } from "./resumen-graficos-modelo";
+import { distribucionLiquidez, graficosPrestamos } from "./resumen-graficos-modelo";
+import { interesPrestamosPorMes, tendenciaPatrimonio, type VistaResumen } from "./resumen-analisis-modelo";
 import type { Aplicacion, Cuota, Pago, Prestamo } from "./prestamos-modelo";
 import type { ReactNode } from "react";
 
@@ -25,14 +26,14 @@ function eje(minReal: number, maxReal: number) {
     Array.from({ length: Math.round((max - min) / paso) + 1 }, (_, i) => min + i * paso);
   return { min, max, ticks };
 }
-function Panel({ titulo, subtitulo, children, ancho = false }: { titulo: string; subtitulo: string; children: ReactNode; ancho?: boolean }) {
+export function Panel({ titulo, subtitulo, children, ancho = false }: { titulo: string; subtitulo: string; children: ReactNode; ancho?: boolean }) {
   return <section className={caja + (ancho ? " xl:col-span-2" : "")}>
     <h4 className="text-base font-semibold">{titulo}</h4>
     <p className="mb-4 mt-1 text-xs leading-relaxed text-slate-600">{subtitulo}</p>
     {children}
   </section>;
 }
-function Vacio({ children }: { children: ReactNode }) {
+export function Vacio({ children }: { children: ReactNode }) {
   return <p className="rounded-xl border border-dashed border-emerald-900/15 bg-emerald-50/40 px-4 py-8 text-center text-sm text-slate-600">{children}</p>;
 }
 function Leyenda({ series }: { series: Pick<Serie, "nombre" | "color">[] }) {
@@ -53,9 +54,9 @@ function TablaDatos({ meses, series, moneda }: { meses: string[]; series: Serie[
 }
 
 /** Gráficos nativos: se renderizan en el servidor, sin librerías de visualización ni peticiones extra. */
-function GraficoTemporal({ titulo, meses, series, moneda, tipo, apilado = false }:
+export function GraficoTemporal({ titulo, meses, series, moneda, tipo, apilado = false }:
   { titulo: string; meses: string[]; series: Serie[]; moneda: Moneda; tipo: "barras" | "linea"; apilado?: boolean }) {
-  const w = 560, h = 248, izquierda = 67, derecha = 14, arriba = 15, abajo = 40;
+  const w = Math.max(560, meses.length * 70 + 80), h = 248, izquierda = 67, derecha = 14, arriba = 15, abajo = 40;
   const ancho = w - izquierda - derecha, alto = h - arriba - abajo;
   const valores = series.flatMap(s => s.valores);
   const maxReal = apilado ? Math.max(0, ...meses.map((_, i) => series.reduce((s, serie) => s + serie.valores[i], 0))) : Math.max(0, ...valores);
@@ -68,7 +69,7 @@ function GraficoTemporal({ titulo, meses, series, moneda, tipo, apilado = false 
   return <>
     <Leyenda series={series}/>
     <div className="mt-3 overflow-x-auto">
-      <svg viewBox={`0 0 ${w} ${h}`} className="block w-full min-w-[380px]" role="img" aria-label={titulo + " en " + moneda + ". Valores exactos disponibles debajo."}>
+      <svg viewBox={`0 0 ${w} ${h}`} className="block w-full" style={{ minWidth: Math.max(380, meses.length * 50) }} role="img" aria-label={titulo + " en " + moneda + ". Valores exactos disponibles debajo."}>
         {ticks.map(v => <g key={v}>
           <line x1={izquierda} x2={w - derecha} y1={y(v)} y2={y(v)} stroke={v === 0 ? "#a4b8b0" : "#e5ede8"} strokeDasharray={v === 0 ? undefined : "4 4"}/>
           <text x={izquierda - 8} y={y(v) + 4} textAnchor="end" fill="#52635d" fontSize="13">{abreviar(v)}</text>
@@ -94,7 +95,7 @@ function GraficoTemporal({ titulo, meses, series, moneda, tipo, apilado = false 
   </>;
 }
 
-function Anillo({ segmentos, moneda, etiqueta }: { segmentos: Segmento[]; moneda: Moneda; etiqueta: string }) {
+export function Anillo({ segmentos, moneda, etiqueta }: { segmentos: Segmento[]; moneda: Moneda; etiqueta: string }) {
   const total = segmentos.reduce((s, p) => s + p.valor, 0);
   if (total <= 0) return <Vacio>No hay importes positivos para representar.</Vacio>;
   const positivos = segmentos.filter(s => s.valor > 0);
@@ -120,14 +121,14 @@ function Anillo({ segmentos, moneda, etiqueta }: { segmentos: Segmento[]; moneda
 
 type Props = {
   cuentas: Cuenta[]; movimientos: Movimiento[]; categorias: Categoria[];
-  moneda: Moneda; corte: string; incluirArchivada: boolean;
+  moneda: Moneda; corte: string; incluirArchivada: boolean; vista: Extract<VistaResumen, "general" | "prestamos">;
   prestamosDisponibles: boolean; prestamos: Prestamo[]; cuotas: Cuota[]; pagos: Pago[]; aplicaciones: Aplicacion[];
 };
 
-export function ResumenGraficos({ cuentas, movimientos, categorias, moneda, corte, incluirArchivada, prestamosDisponibles, prestamos, cuotas, pagos, aplicaciones }: Props) {
-  const tendencia = tendenciaResumen(cuentas, movimientos, categorias, moneda, corte, incluirArchivada);
+export function ResumenGraficos({ cuentas, movimientos, categorias, moneda, corte, incluirArchivada, prestamosDisponibles, prestamos, cuotas, pagos, aplicaciones, vista }: Props) {
+  const tendencia = vista === "general" ? tendenciaPatrimonio(cuentas, movimientos, categorias, moneda, corte, incluirArchivada, prestamos, pagos) : [];
   const liquidez = distribucionLiquidez(cuentas, movimientos, moneda, corte, incluirArchivada);
-  const prest = prestamosDisponibles ? graficosPrestamos(cuentas, prestamos, cuotas, pagos, aplicaciones, moneda, corte) : null;
+  const prest = vista === "prestamos" && prestamosDisponibles ? graficosPrestamos(cuentas, prestamos, cuotas, pagos, aplicaciones, moneda, corte) : null;
   const meses = tendencia.map(m => m.mes);
   const tieneLiquidas = cuentas.some(c => c.currency === moneda && c.account_type !== "credit_card");
   const proyeccion = prest?.meses ?? [];
@@ -139,9 +140,15 @@ export function ResumenGraficos({ cuentas, movimientos, categorias, moneda, cort
   if (otras.length === 1) sectores.push({ ...otras[0], color: paleta[7] });
   if (otras.length > 1) sectores.push({ id: "otras", nombre: `Otras cuentas (${otras.length})`, valor: otras.reduce((s, c) => s + c.valor, 0), color: paleta[7] });
 
+  const rendimiento = vista === "prestamos" && prestamosDisponibles ? interesPrestamosPorMes(cuentas, prestamos, pagos, moneda, corte) : null;
   return <div className="space-y-3">
-    <h4 className="text-lg font-bold">Análisis financiero</h4>
+    {prest && rendimiento && <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {[["Capital pendiente",dinero(prest.pendiente+prest.vencido,moneda)],["Intereses cobrados del mes",dinero(rendimiento.interesMes,moneda)],["Intereses cobrados acumulados",dinero(rendimiento.interes,moneda)],["Retorno acumulado sobre capital",rendimiento.tasa===null?"—":rendimiento.tasa.toFixed(1)+"%"]].map(([titulo,valor])=><div key={titulo} className={caja}><p className="text-xs font-medium text-slate-600">{titulo}</p><p className="mt-2 break-words text-xl font-bold">{valor}</p></div>)}
+      <p className="col-span-full text-xs text-slate-600">Cobros por cuenta de origen del préstamo. Retorno acumulado = intereses cobrados / capital originalmente prestado; no es una tasa anual ni considera costos.</p>
+    </div>}
+    <h4 className="text-lg font-bold">{vista==="general"?"Análisis financiero":"Seguimiento de cobros"}</h4>
     <div className="grid gap-4 xl:grid-cols-2">
+      {vista==="general"&&<>
       <Panel titulo="Ingresos vs. gastos mensuales" subtitulo="Últimos seis meses hasta el periodo elegido. Incluye registros históricos; excluye transferencias, ajustes y capital de préstamos.">
         {tendencia.some(t => t.ingresos || t.gastos) ? <GraficoTemporal titulo="Ingresos frente a gastos" meses={meses} moneda={moneda} tipo="barras" series={[
           { nombre: "Ingresos", color: VERDE, valores: tendencia.map(t => t.ingresos) }, { nombre: "Gastos", color: ROJO, valores: tendencia.map(t => t.gastos) },
@@ -155,12 +162,20 @@ export function ResumenGraficos({ cuentas, movimientos, categorias, moneda, cort
         {otras.length > 1 && <details className="mt-3 text-xs"><summary className="cursor-pointer font-semibold text-emerald-800">Ver otras cuentas</summary><ul className="mt-2 space-y-1">{otras.map(s => <li key={s.id} className="flex justify-between gap-2"><span className="break-all">{s.nombre}</span><span className="tabular-nums">{dinero(s.valor, moneda)}</span></li>)}</ul></details>}
         {liquidez.negativos.length > 0 && <div className="mt-3 rounded-xl bg-red-50 p-3 text-xs text-red-900"><p className="font-semibold">Saldos negativos (fuera del gráfico)</p><ul className="mt-2 space-y-1">{liquidez.negativos.map(s => <li key={s.id} className="flex justify-between gap-2"><span className="break-all">{s.nombre}</span><span>{dinero(s.valor, moneda)}</span></li>)}</ul><p className="mt-2 border-t border-red-200 pt-2 font-semibold">Saldo neto: {dinero(liquidez.saldoNeto, moneda)}</p></div>}
       </Panel>
+      <Panel titulo="Evolución del patrimonio registrado" subtitulo="Saldo de dinero menos deuda de tarjetas, más saldo a favor y capital pendiente de préstamos; no incluye intereses futuros ni metas de seguimiento.">
+        <GraficoTemporal titulo="Patrimonio" meses={meses} moneda={moneda} tipo="linea" series={[{nombre:"Patrimonio",color:VERDE,valores:tendencia.map(t=>t.patrimonio)}]}/>
+        {!prestamosDisponibles&&<p className="mt-2 text-xs text-slate-600">Préstamos otorgados no disponibles; el patrimonio no incluye ese capital.</p>}
+      </Panel>
+      </>}
       {prest && <Panel titulo="Capital de préstamos otorgados" subtitulo="Capital recuperado, pendiente no vencido y vencido al corte. No incluye interés ni préstamos anulados.">
         {prest.totalCapital > 0 ? <Anillo moneda={moneda} etiqueta="Capital prestado" segmentos={[
           { id: "recuperado", nombre: "Recuperado", valor: prest.recuperado, color: VERDE },
           { id: "pendiente", nombre: "Pendiente", valor: prest.pendiente, color: AMBAR },
           { id: "vencido", nombre: "Vencido", valor: prest.vencido, color: ROJO },
         ]}/> : <Vacio>No hay préstamos otorgados para esta selección al corte.</Vacio>}
+      </Panel>}
+      {rendimiento && <Panel titulo="Intereses cobrados por mes" subtitulo="Cobros registrados, incluidos históricos; no incluye recuperación de capital ni intereses aún por cobrar.">
+        {rendimiento.meses.some(m=>m.interes>0)?<GraficoTemporal titulo="Intereses cobrados" meses={rendimiento.meses.map(m=>m.mes)} moneda={moneda} tipo="barras" series={[{nombre:"Intereses",color:VERDE,valores:rendimiento.meses.map(m=>m.interes)}]}/>:<Vacio>No hay intereses cobrados en estos seis meses.</Vacio>}
       </Panel>}
       {prest && <Panel titulo="Proyección de cobros de préstamos" subtitulo="Cuotas aún pendientes del mes del corte y de los seis meses siguientes, según el cronograma registrado actualmente. No son ingresos confirmados." ancho>
         {hayProyeccion ? <GraficoTemporal titulo="Cobros proyectados" meses={proyeccion.map(m => m.mes)} moneda={moneda} tipo="barras" apilado series={[
@@ -172,7 +187,7 @@ export function ResumenGraficos({ cuentas, movimientos, categorias, moneda, cort
           <div className="rounded-xl bg-slate-50 p-3"><p className="font-semibold">Posterior al horizonte · {dinero(prest.posteriorCapital + prest.posteriorInteres, moneda)}</p><p className="mt-1">Capital {dinero(prest.posteriorCapital, moneda)} · Interés {dinero(prest.posteriorInteres, moneda)}</p></div>
         </div>
       </Panel>}
-      {!prest && <Panel titulo="Gráficos de préstamos" subtitulo="Capital pendiente y proyección de cobros."><Vacio>Aplica la migración de préstamos otorgados para habilitar estos gráficos.</Vacio></Panel>}
+      {vista==="prestamos"&&!prest && <Panel titulo="Gráficos de préstamos" subtitulo="Capital pendiente y proyección de cobros."><Vacio>Aplica la migración de préstamos otorgados para habilitar estos gráficos.</Vacio></Panel>}
     </div>
   </div>;
 }
