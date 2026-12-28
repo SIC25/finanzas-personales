@@ -8,6 +8,8 @@ import {
 } from "./finanzas";
 import { cargarPlan } from "./gestion-datos";
 import { alertasPlan, gastoPresupuesto } from "./gestion-modelo";
+import { detalleTarjeta } from "./tarjetas-modelo";
+import { EstadoFacturacion } from "./estado-facturacion";
 import { EstadoCredito } from "./estado-credito";
 import { FiltrosResumen } from "./filtros-resumen";
 
@@ -17,7 +19,7 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
   await connection();
   const hoy = hoyEnLima();
   const params = await searchParams;
-  const { cuentas, movimientos, categorias, planificacionDisponible } = await cargarDatosFinanzas();
+  const { cuentas, movimientos, categorias, planificacionDisponible, tarjetasAvanzadasDisponibles, comprasCuotas, estadosTarjeta } = await cargarDatosFinanzas();
   const plan = planificacionDisponible ? await cargarPlan() : null;
   const avisos = plan ? alertasPlan(plan, cuentas.filter(c=>!c.archived_at), movimientos, hoy) : [];
   const { mes, corte, esActual } = periodoResumen(params.mes, hoy);
@@ -84,7 +86,10 @@ async function ResumenFinanciero({ searchParams }: { searchParams: Parametros })
                     <p className="text-xs text-slate-600">Los ingresos, gastos y el balance del mes incluyen registros históricos sin impacto en el saldo de la cuenta.</p>
                   )}
                   {c && tarjeta && c.opened_on <= corte && (
-                    <EstadoCredito limite={c.credit_limit_cents} saldo={saldoCuenta} moneda={c.currency} historico={!esActual}/>
+                    <>
+                      <EstadoCredito limite={c.credit_limit_cents} saldo={saldoCuenta} moneda={c.currency} historico={!esActual}/>
+                      {tarjetasAvanzadasDisponibles && <EstadoFacturacion detalle={detalleTarjeta(c,movimientos,comprasCuotas,estadosTarjeta,corte)} moneda={c.currency} cuentaId={c.id} corte={corte}/>}
+                    </>
                   )}
                   {!c && (
                     <div className="grid gap-3 sm:grid-cols-2">

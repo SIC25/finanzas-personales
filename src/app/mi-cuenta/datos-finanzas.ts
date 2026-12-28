@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createSupabaseClient } from "../../lib/supabase/server";
 import type { Cuenta, Categoria, Movimiento, MiembroCuenta, InvitacionCuenta } from "./finanzas";
+import type { CompraCuotas, EstadoCuentaTarjeta } from "./tarjetas-modelo";
 
 export async function cargarDatosFinanzas(incluirCategorias = true, incluirGestion = false) {
   const supabase = await createSupabaseClient(false);
@@ -97,6 +98,32 @@ export async function cargarDatosFinanzas(incluirCategorias = true, incluirGesti
     movimientos.push(...(data as Movimiento[]));
     if (data.length < 500) break;
   }
+  const comprasCuotas: CompraCuotas[] = [];
+  const estadosTarjeta: EstadoCuentaTarjeta[] = [];
+  let tarjetasAvanzadasDisponibles = planificacionDisponible;
+  if (tarjetasAvanzadasDisponibles) {
+    for (let inicio=0;;inicio+=500) {
+      const {data,error}=await supabase.from("card_installment_plans")
+        .select("id,account_id,movement_id,installment_count,first_closing_on,closing_day")
+        .order("id").range(inicio,inicio+499);
+      if(error&&inicio===0&&["42P01","PGRST205"].includes(error.code)){tarjetasAvanzadasDisponibles=false;break;}
+      if(error||!data)throw new Error("No se pudieron cargar las compras en cuotas.");
+      comprasCuotas.push(...(data as CompraCuotas[]));
+      if(data.length<500)break;
+    }
+  }
+  if (tarjetasAvanzadasDisponibles) {
+    for (let inicio=0;;inicio+=500) {
+      const {data,error}=await supabase.from("card_statements")
+        .select("id,account_id,closed_on,due_on,total_due_cents,minimum_due_cents")
+        .order("closed_on",{ascending:false}).order("id").range(inicio,inicio+499);
+      if(error||!data)throw new Error("No se pudieron cargar los estados de cuenta.");
+      estadosTarjeta.push(...(data as EstadoCuentaTarjeta[]));
+      if(data.length<500)break;
+    }
+    const vinculados=new Map(comprasCuotas.map(p=>[p.movement_id,p.id]));
+    for(const m of movimientos){const id=vinculados.get(m.id);if(id)m.installment_plan_id=id;}
+  }
   movimientos.sort((a,b) => b.occurred_on.localeCompare(a.occurred_on) || a.id.localeCompare(b.id));
 
   const categorias: Categoria[] = [];
@@ -113,7 +140,7 @@ export async function cargarDatosFinanzas(incluirCategorias = true, incluirGesti
 
   const propias = new Set(cuentas.filter(c => c.access_role === "owner").map(c => c.id));
   return {
-    cuentas, movimientos, categorias, compartirDisponible, limitesDisponibles, historicosDisponibles, planificacionDisponible,
+    cuentas, movimientos, categorias, compartirDisponible, limitesDisponibles, historicosDisponibles, planificacionDisponible, tarjetasAvanzadasDisponibles, comprasCuotas, estadosTarjeta,
     miembros: miembros.filter(m => propias.has(m.account_id)),
     invitacionesPropias: invitaciones.filter(i => propias.has(i.account_id)),
     invitacionesRecibidas: invitaciones.filter(i => !propias.has(i.account_id)),

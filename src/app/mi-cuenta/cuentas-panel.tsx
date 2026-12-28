@@ -196,7 +196,7 @@ function ListadoCuentas({
               )}
 
               {cuenta.account_type === "credit_card" ? (
-                <div className="mt-4"><EstadoCredito limite={cuenta.credit_limit_cents} saldo={saldos[cuenta.id]} moneda={cuenta.currency}/></div>
+                <div className="mt-4 space-y-2"><EstadoCredito limite={cuenta.credit_limit_cents} saldo={saldos[cuenta.id]} moneda={cuenta.currency}/><a className="text-sm font-semibold text-emerald-800 underline" href={`/mi-cuenta/tarjetas?cuenta=${cuenta.id}`}>Gestionar cuotas y estados</a></div>
               ) : <>
               <p className="mt-4 text-sm text-slate-600">
                 Saldo actual
@@ -522,4 +522,5 @@ export function CuentasPanel({ cuentas, saldos, miembros, invitacionesPropias, i
     </section>
   );
 }
+
 
