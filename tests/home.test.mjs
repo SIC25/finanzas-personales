@@ -150,3 +150,13 @@ test("tarjetas avanzadas requiere sesión",async()=>{
     assert.match(await response.text(),/NEXT_REDIRECT;[^;]+;\/acceso;|<meta\b[^>]*http-equiv="refresh"[^>]*url=\/acceso[";]/i);
   }
 });
+
+test("el calendario financiero requiere sesión",async()=>{
+  const response=await request("/mi-cuenta/calendario",{redirect:"manual"});
+  if([303,307,308].includes(response.status)){
+    assert.equal(new URL(response.headers.get("location"),baseUrl).pathname,"/acceso");await response.body?.cancel();
+  }else{
+    assert.equal(response.status,200);
+    assert.match(await response.text(),/NEXT_REDIRECT;[^;]+;\/acceso;|<meta\b[^>]*http-equiv="refresh"[^>]*url=\/acceso[";]/i);
+  }
+});
