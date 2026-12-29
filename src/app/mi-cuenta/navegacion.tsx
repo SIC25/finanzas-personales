@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, LayoutDashboard, UserRound, Wallet, CalendarRange, CreditCard, HandCoins, ReceiptText } from "lucide-react";
+import { ArrowLeftRight, LayoutDashboard, UserRound, Wallet, CalendarRange, CreditCard, HandCoins, ReceiptText, CalendarDays } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -11,7 +11,8 @@ const enlaces = [
   { href: "/mi-cuenta/gestion", label: "Gestión", Icono: CalendarRange },
   { href: "/mi-cuenta/tarjetas", label: "Tarjetas", Icono: CreditCard },
   { href: "/mi-cuenta/prestamos", label: "Préstamos", Icono: HandCoins },
-  { href: "/mi-cuenta/deudas", label: "Deudas", Icono: ReceiptText },
+  { href: "/mi-cuenta/deudas", label: "Deudas", Icono: ReceiptText, CalendarDays },
+  { href: "/mi-cuenta/calendario", label: "Calendario", Icono: CalendarDays },
   { href: "/mi-cuenta/perfil", label: "Perfil", Icono: UserRound },
 ];
 
@@ -21,7 +22,7 @@ export function NavegacionCuenta() {
   return (
     <nav
       aria-label="Mi cuenta"
-      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 gap-1 border-t border-emerald-900/15 bg-white px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] text-[#112820] lg:static lg:mx-3 lg:grid-cols-1 lg:border-0 lg:bg-transparent lg:p-0 lg:text-white"
+      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 gap-1 border-t border-emerald-900/15 bg-white px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] text-[#112820] lg:static lg:mx-3 lg:grid-cols-1 lg:border-0 lg:bg-transparent lg:p-0 lg:text-white"
     >
       {enlaces.map(({ href, label, Icono }) => {
         const actual = pathname === href;
