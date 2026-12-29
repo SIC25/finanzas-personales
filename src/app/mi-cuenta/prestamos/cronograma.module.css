@@ -1,0 +1,20 @@
+/* La tabla depende del ancho disponible del panel, no del tamaño de ventana. */
+.contenedor {
+  container-name: cronograma-prestamo;
+  container-type: inline-size;
+}
+.tabla {
+  display: none;
+}
+.tarjetas {
+  display: grid;
+  gap: .75rem;
+}
+@container cronograma-prestamo (min-width: 670px) {
+  .tabla {
+    display: block;
+  }
+  .tarjetas {
+    display: none;
+  }
+}
